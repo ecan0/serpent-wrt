@@ -13,12 +13,14 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/ecan0/serpent-wrt/internal/bpf"
 	"github.com/ecan0/serpent-wrt/internal/config"
+	"github.com/ecan0/serpent-wrt/internal/doctor"
 	"github.com/ecan0/serpent-wrt/internal/netdev"
 	"github.com/ecan0/serpent-wrt/internal/sensor"
 	"github.com/ecan0/serpent-wrt/internal/status"
@@ -35,6 +37,7 @@ type command struct {
 }
 
 var commands = map[string]command{
+	"doctor":  {runDoctor, "check that this router can run serpent"},
 	"run":     {runDaemon, "run the sensor daemon (procd starts this)"},
 	"status":  {runStatus, "print the status of the running daemon"},
 	"version": {runVersion, "print the version"},
@@ -68,6 +71,30 @@ func usage(w io.Writer) {
 	for _, n := range names {
 		fmt.Fprintf(w, "  %-8s %s\n", n, commands[n].usage)
 	}
+}
+
+func runDoctor(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	path := fs.String("config", config.DefaultPath, "UCI configuration file")
+	asJSON := fs.Bool("json", false, "print JSON")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rs := doctor.Run(context.Background(), doctor.System(*path, firewallPath))
+	if *asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(rs)
+	} else {
+		for _, r := range rs {
+			fmt.Fprintf(stdout, "%-4s  %-8s %s\n", strings.ToUpper(r.Status), r.Name, r.Detail)
+		}
+	}
+	if doctor.Failed(rs) {
+		return 1
+	}
+	return 0
 }
 
 func runVersion(_ []string, stdout, _ io.Writer) int {
