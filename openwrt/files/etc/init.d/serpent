@@ -1,0 +1,38 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0
+
+START=95
+STOP=10
+USE_PROCD=1
+
+PROG=/usr/sbin/serpent
+
+start_service() {
+	local enabled
+
+	config_load serpent
+	config_get_bool enabled main enabled 1
+	[ "$enabled" -eq 1 ] || return 0
+
+	# The daemon needs bpffs for its maps.
+	grep -q ' /sys/fs/bpf bpf ' /proc/mounts || mount -t bpf bpf /sys/fs/bpf
+
+	procd_open_instance
+	procd_set_param command "$PROG" run
+	procd_set_param capabilities /etc/capabilities/serpent.json
+	procd_set_param no_new_privs 1
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+reload_service() {
+	procd_send_signal serpent '*' HUP
+}
+
+service_triggers() {
+	procd_add_reload_trigger serpent firewall
+	# Devices change when a WAN interface goes up (for example a new pppoe-wan).
+	procd_add_raw_trigger 'interface.*.up' 2000 /etc/init.d/serpent reload
+}

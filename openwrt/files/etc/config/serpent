@@ -1,0 +1,21 @@
+
+config serpent 'main'
+	option enabled '1'
+	# 'detect' is the only mode. Blocking comes in a later release.
+	option mode 'detect'
+	# debug, info, warn, or error
+	option log_level 'info'
+	# The sensor attaches to the devices of the networks in this firewall zone.
+	option wan_zone 'wan'
+	# Set devices to override the zone, for example:
+	# list device 'pppoe-wan'
+	# Read-only status API. Loopback addresses only.
+	option status_listen '127.0.0.1:9737'
+
+config sensor 'sensor'
+	# Event limits in the kernel program.
+	option rate_per_source '50'
+	option burst_per_source '100'
+	option global_events_per_second '5000'
+	# A UDP (source, port) pair is reported once in this window.
+	option udp_window_seconds '60'

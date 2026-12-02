@@ -1,0 +1,7 @@
+{
+	"bounding": ["CAP_BPF", "CAP_NET_ADMIN"],
+	"effective": ["CAP_BPF", "CAP_NET_ADMIN"],
+	"permitted": ["CAP_BPF", "CAP_NET_ADMIN"],
+	"inheritable": [],
+	"ambient": []
+}
