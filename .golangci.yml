@@ -1,0 +1,23 @@
+version: "2"
+
+linters:
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    errcheck:
+      # Writes to stdout and stderr, and Close on cleanup and read-only paths,
+      # have no useful recovery.
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (net.Listener).Close
+        - golang.org/x/sys/unix.Close
+        - (*github.com/cilium/ebpf.Program).Close
+        - (*github.com/cilium/ebpf/ringbuf.Reader).Close
+        - (*github.com/ecan0/serpent-wrt/internal/bpf.Objects).Close

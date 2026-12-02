@@ -211,7 +211,8 @@ func System(cfgPath, firewallPath string) Env {
 			if err := unix.Statfs("/sys/fs/bpf", &st); err != nil {
 				return false, err
 			}
-			return st.Type == unix.BPF_FS_MAGIC, nil
+			// Statfs_t.Type is int32 on 32-bit targets: compare the low 32 bits.
+			return uint32(st.Type) == uint32(unix.BPF_FS_MAGIC), nil
 		},
 		ProbeBPF: func() error {
 			p, err := passProgram()
