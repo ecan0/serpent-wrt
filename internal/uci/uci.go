@@ -87,7 +87,7 @@ func Parse(r io.Reader) ([]Section, error) {
 }
 
 // split breaks a line into words. A word can join quoted and unquoted parts,
-// as in 'it'\''s'. Single quotes keep everything literal. Double quotes allow
+// as in 'it'\”s'. Single quotes keep everything literal. Double quotes allow
 // backslash escapes. A '#' outside quotes starts a comment.
 func split(line string) ([]string, error) {
 	var (

@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-2.0
+
+// Package netdev finds the devices that the sensor attaches to.
+package netdev
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ecan0/serpent-wrt/internal/uci"
+)
+
+// Ubus calls `ubus call <object> <method>` and returns the JSON reply.
+type Ubus func(ctx context.Context, object, method string) ([]byte, error)
+
+// ExecUbus runs the ubus command line tool.
+func ExecUbus(ctx context.Context, object, method string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ubus", "call", object, method).Output()
+	if err != nil {
+		return nil, fmt.Errorf("ubus call %s %s: %w", object, method, err)
+	}
+	return out, nil
+}
+
+// Resolver maps a firewall zone to the L3 devices of its networks.
+type Resolver struct {
+	FirewallPath string // usually /etc/config/firewall
+	Ubus         Ubus
+}
+
+// ZoneDevices returns the devices of the networks in zone. A network that is
+// down has no device and is skipped. The result has no duplicates.
+func (r Resolver) ZoneDevices(ctx context.Context, zone string) ([]string, error) {
+	secs, err := uci.ReadFile(r.FirewallPath)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		found    bool
+		networks []string
+		devices  []string
+	)
+	for _, s := range secs {
+		if s.Type != "zone" || s.Option("name", "") != zone {
+			continue
+		}
+		found = true
+		networks = append(networks, s.Lists["network"]...)
+		networks = append(networks, strings.Fields(s.Option("network", ""))...)
+		devices = append(devices, s.Lists["device"]...)
+		devices = append(devices, strings.Fields(s.Option("device", ""))...)
+	}
+	if !found {
+		return nil, fmt.Errorf("firewall zone %q not found", zone)
+	}
+	var errs []error
+	for _, n := range networks {
+		dev, err := r.networkDevice(ctx, n)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if dev != "" {
+			devices = append(devices, dev)
+		}
+	}
+	return dedupe(devices), errors.Join(errs...)
+}
+
+// networkDevice returns the L3 device of a netifd interface, or "" when the
+// interface is down.
+func (r Resolver) networkDevice(ctx context.Context, network string) (string, error) {
+	out, err := r.Ubus(ctx, "network.interface."+network, "status")
+	if err != nil {
+		return "", err
+	}
+	var st struct {
+		Up       bool   `json:"up"`
+		L3Device string `json:"l3_device"`
+		Device   string `json:"device"`
+	}
+	if err := json.Unmarshal(out, &st); err != nil {
+		return "", fmt.Errorf("network %s status: %w", network, err)
+	}
+	if !st.Up {
+		return "", nil
+	}
+	if st.L3Device != "" {
+		return st.L3Device, nil
+	}
+	return st.Device, nil
+}
+
+func dedupe(in []string) []string {
+	seen := map[string]bool{}
+	out := in[:0]
+	for _, s := range in {
+		if s != "" && !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// SysClassNet is the sysfs directory of network devices.
+const SysClassNet = "/sys/class/net"
+
+// Device types from <linux/if_arp.h> whose packets start with an Ethernet
+// header. All other types (PPP, raw IP, none, tunnels) start with the IP header.
+const (
+	arphrdEther    = 1
+	arphrdLoopback = 772
+)
+
+// IsL3 reports whether the device has no Ethernet header (PPP, raw IP, tun,
+// WireGuard). base is usually SysClassNet.
+func IsL3(base, name string) (bool, error) {
+	b, err := os.ReadFile(filepath.Join(base, name, "type"))
+	if err != nil {
+		return false, err
+	}
+	t, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		return false, fmt.Errorf("device %s type: %w", name, err)
+	}
+	return t != arphrdEther && t != arphrdLoopback, nil
+}

@@ -53,10 +53,10 @@ config zone 'wan_zone'
 
 func TestParseErrors(t *testing.T) {
 	for _, in := range []string{
-		"option a 'b'",            // option before config
-		"config",                  // no type
-		"config zone\noption a",   // no value
-		"config zone\nfoo a 'b'",  // unknown keyword
+		"option a 'b'",             // option before config
+		"config",                   // no type
+		"config zone\noption a",    // no value
+		"config zone\nfoo a 'b'",   // unknown keyword
 		"config zone\noption a 'b", // unterminated quote
 	} {
 		if _, err := Parse(strings.NewReader(in)); err == nil {
