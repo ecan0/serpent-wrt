@@ -29,6 +29,22 @@ Do not install v0.x and serpent on the same router.
 - OpenWrt 25.12 or later, kernel 6.6 or later with TCX.
 - aarch64 or x86_64 for packages.
 
+## Build
+
+Go 1.26 or later. The compiled eBPF object is in the repository, so a build
+needs no clang.
+
+| Command | Result |
+| --- | --- |
+| `make build` | Static binaries in `out/` for amd64 and arm64 |
+| `make test` | Unit tests (T0) |
+| `make test-bpf` | eBPF program and attach tests (T1). They run as root through `sudo`. |
+| `make lint` | gofmt, go vet, golangci-lint, shellcheck |
+| `make generate` | Rebuild the eBPF object from `bpf/` (needs clang, llvm-strip, and libbpf headers) |
+
+On the router, `serpent doctor` checks the kernel, bpffs, BPF, TCX, the
+configuration, and the WAN devices. `serpent status` shows the running daemon.
+
 ## License
 
 GPL-2.0. See [LICENSE](LICENSE). This license applies to the daemon, the eBPF
