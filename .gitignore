@@ -1,3 +1,5 @@
 # Build output
 out/
 *.o
+# The bpf2go object is committed so that `go build` needs no clang.
+!internal/bpf/serpent_bpfel.o
