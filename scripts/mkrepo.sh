@@ -58,7 +58,9 @@ REL=25.12
 
 # The signing key must be the private half of the committed public key.
 key=${SERPENT_APK_SIGNING_KEY_FILE:-}
-[ -n "$key" ] && [ -r "$key" ] || die "SERPENT_APK_SIGNING_KEY_FILE is not a readable file"
+if [ -z "$key" ] || [ ! -r "$key" ]; then
+	die "SERPENT_APK_SIGNING_KEY_FILE is not a readable file"
+fi
 key=$(cd "$(dirname "$key")" && pwd)/$(basename "$key")
 
 ref=$SRC/openwrt/keys/serpent-wrt.pem
