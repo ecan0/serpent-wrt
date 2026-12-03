@@ -5,6 +5,7 @@ package netdev
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -72,6 +73,29 @@ func TestZoneDevicesPartialFailure(t *testing.T) {
 	got, err := r.ZoneDevices(context.Background(), "wan")
 	if err == nil {
 		t.Fatal("want an error for the networks without status")
+	}
+	if !reflect.DeepEqual(got, []string{"tailscale0", "eth1"}) {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// A network that the zone lists but netifd does not have (ubus exit status 4)
+// is the same as a down network, not an error.
+func TestZoneDevicesMissingNetwork(t *testing.T) {
+	status := fakeUbus(map[string]string{
+		"network.interface.wan":  `{"up":true,"device":"eth1"}`,
+		"network.interface.wwan": `{"up":false}`,
+		"network.interface.vpn":  `{"up":false}`,
+	})
+	r := Resolver{FirewallPath: writeFile(t, firewall), Ubus: func(ctx context.Context, object, method string) ([]byte, error) {
+		if object == "network.interface.wan6" {
+			return nil, fmt.Errorf("ubus call %s %s: %w", object, method, ErrNotFound)
+		}
+		return status(ctx, object, method)
+	}}
+	got, err := r.ZoneDevices(context.Background(), "wan")
+	if err != nil {
+		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, []string{"tailscale0", "eth1"}) {
 		t.Fatalf("got %q", got)

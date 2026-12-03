@@ -23,11 +23,22 @@ import (
 // Ubus calls `ubus call <object> <method>` and returns the JSON reply.
 type Ubus func(ctx context.Context, object, method string) ([]byte, error)
 
+// ErrNotFound is returned by ExecUbus when the ubus object does not exist,
+// for example a network such as wan6 that the firewall lists but netifd
+// does not have.
+var ErrNotFound = errors.New("not found")
+
+// ubusStatusNotFound is the exit status of `ubus call` for a missing object.
+const ubusStatusNotFound = 4
+
 // ExecUbus runs the ubus command line tool.
 func ExecUbus(ctx context.Context, object, method string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "ubus", "call", object, method).Output()
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() == ubusStatusNotFound {
+		err = ErrNotFound
+	}
 	if err != nil {
 		return nil, fmt.Errorf("ubus call %s %s: %w", object, method, err)
 	}
@@ -68,6 +79,9 @@ func (r Resolver) ZoneDevices(ctx context.Context, zone string) ([]string, error
 	var errs []error
 	for _, n := range networks {
 		dev, err := r.networkDevice(ctx, n)
+		if errors.Is(err, ErrNotFound) {
+			continue // listed in the zone but not configured: same as down
+		}
 		if err != nil {
 			errs = append(errs, err)
 			continue
