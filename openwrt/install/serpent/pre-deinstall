@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Runs before removal (apk does not run it on upgrade). Stops the service
+# and removes it from the boot sequence.
+[ -n "${IPKG_INSTROOT:-}" ] && exit 0
+
+/etc/init.d/serpent stop || :
+/etc/init.d/serpent disable || :
+exit 0

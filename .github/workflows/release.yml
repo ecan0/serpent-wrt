@@ -29,11 +29,11 @@ jobs:
       - name: Tier 2 cross-build (armv7, mipsle, i386)
         run: make cross
 
-  package:
-    name: Binaries and OpenWrt packages
+  build:
+    name: Static binaries
     needs: checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,29 +42,97 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
-      - name: OpenWrt packages (podman, OpenWrt 25.12 SDK)
-        run: make package PKG_TARGETS="x86-64 aarch64_cortex-a53 aarch64_generic"
-      - name: Name the release files and write SHA256SUMS
+      - name: Static binaries (amd64, arm64)
+        run: make build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries
+          path: |
+            out/serpent-amd64
+            out/serpent-arm64
+          if-no-files-found: error
+
+  package:
+    name: apk packages (unsigned)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: binaries
+          path: out
+      - name: apk packages for x86_64, aarch64_cortex-a53, aarch64_generic (podman, apk-tools 3)
+        run: make apk-packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: out/packages
+          if-no-files-found: error
+
+  sign:
+    name: Sign packages and build the feed
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: serpent-release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: packages
+          path: out/packages
+      - name: Channel
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -eu
-          mkdir release
-          cp out/serpent-amd64 "release/serpent-${TAG}-linux-amd64"
-          cp out/serpent-arm64 "release/serpent-${TAG}-linux-arm64"
-          cp out/serpent-*.apk release/
-          cd release
-          sha256sum -- * > SHA256SUMS
-          sha256sum -c SHA256SUMS
+          # Pre-releases (a '-' in the tag, or the 0.x series) go to testing.
+          case "$TAG" in
+            *-*|v0.*) channel=testing ;;
+            *) channel=stable ;;
+          esac
+          echo "CHANNEL=$channel" >> "$GITHUB_ENV"
+          echo "channel: $channel"
+      - name: Keep the packages that the feed already publishes
+        run: scripts/fetch-pages.sh out/pages
+      - name: Write the signing key (mode 0600, removed after signing)
+        env:
+          APK_KEY: ${{ secrets.SERPENT_APK_SIGNING_KEY }}
+        run: |
+          set -eu
+          umask 077
+          key="$RUNNER_TEMP/serpent-apk-signing.pem"
+          printf '%s\n' "$APK_KEY" > "$key"
+          chmod 0600 "$key"
+          echo "SERPENT_APK_SIGNING_KEY_FILE=$key" >> "$GITHUB_ENV"
+      - name: Sign the packages and the indexes (podman)
+        run: make repo CHANNEL="$CHANNEL"
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/serpent-apk-signing.pem"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release
-          path: release/
+          name: signed-packages
+          path: out/packages
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages
+          path: out/pages
           if-no-files-found: error
 
   publish:
     name: Publish GitHub release
-    needs: package
+    needs: [build, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: serpent-release
@@ -73,8 +141,31 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: release
-          path: release/
+          name: binaries
+          path: out
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: signed-packages
+          path: out/packages
+      - name: Name the release files and write SHA256SUMS (after signing)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          rm -rf release
+          mkdir release
+          cp out/serpent-amd64 "release/serpent-${TAG}-linux-amd64"
+          cp out/serpent-arm64 "release/serpent-${TAG}-linux-arm64"
+          for dir in out/packages/*/; do
+            arch=$(basename "$dir")
+            for apk in "$dir"*.apk; do
+              cp "$apk" "release/$(basename "$apk" .apk).$arch.apk"
+            done
+          done
+          cd release
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          ls -l
       - name: Create the release, or upload to the existing one
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,3 +183,26 @@ jobs:
           else
             gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes "$@" release/*
           fi
+
+  deploy:
+    name: Deploy the feed to GitHub Pages
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: pages
+          path: site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Runs after an upgrade. Reloads rpcd. Restarts serpent only when it is
+# enabled, so that the new binary runs. Failed preflight checks go to syslog.
+# The upgrade does not fail because of them.
+[ -n "${IPKG_INSTROOT:-}" ] && exit 0
+
+/etc/init.d/rpcd reload
+
+/usr/sbin/serpent doctor 2>/dev/null | grep '^FAIL' | while read -r line; do
+	logger -t serpent "preflight: $line"
+done
+
+if /etc/init.d/serpent enabled; then
+	/etc/init.d/serpent restart || logger -t serpent "restart failed after upgrade"
+fi
+exit 0

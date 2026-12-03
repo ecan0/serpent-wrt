@@ -1,45 +1,158 @@
 # Packaging
 
-serpent ships as an OpenWrt 25.12 package (apk v3). The recipe is `openwrt/Makefile`.
+serpent ships as apk v3 packages for OpenWrt 25.12. The release packages are
+built from the static Go binaries. The apk files are made with `apk mkpkg`
+from apk-tools 3. The packages are signed, and the signed feed is published
+on GitHub Pages.
 
-## Build approach
+The OpenWrt SDK recipe in `openwrt/Makefile` is not the release path. It is
+kept as the base of a later community recipe. `make package-sdk` builds it.
 
-The Go binary is built on the host, not in the SDK. The recipe packages the result.
+## Release path
 
-- `make build` makes a static binary (`CGO_ENABLED=0`). The eBPF object is committed, so no clang is needed.
-- `make package` copies the binary and `openwrt/` into a staging directory. It runs the OpenWrt SDK in podman. The SDK builds the apk from that staging directory.
-- The SDK does not compile Go. The `go.mod` file requires Go 1.26. This approach does not depend on the Go package in the OpenWrt feeds.
+A tag `v*` starts `.github/workflows/release.yml`:
 
-## Build a package
+| Job | What it does |
+|-----|--------------|
+| `checks` | T0 tests, size budget, tier 2 cross-build |
+| `build` | `make build`. Uploads the static binaries |
+| `package` | `make apk-packages`. Runs `scripts/mkpkg.sh` in the OpenWrt SDK image (podman). Produces unsigned apk files |
+| `sign` | Environment `serpent-release`. Keeps the packages that the feed already publishes. Runs `make repo`. Signs the packages and the indexes. Removes the key file |
+| `publish` | Environment `serpent-release`. Creates or updates the GitHub release with the binaries, the signed apk files, and `SHA256SUMS` |
+| `deploy` | Environment `github-pages`. Deploys the feed tree to GitHub Pages |
 
-Requirements: podman, Go, and network access to `ghcr.io`.
+The `sign` job writes the signing key to a file with mode 0600 in
+`$RUNNER_TEMP`. A final step removes the file, even when signing fails.
+
+## Build locally
+
+Requirements: podman, Go 1.26, and network access to `ghcr.io`.
 
 ```sh
-make package                                    # x86_64 (x86-64 SDK target)
-make package PKG_TARGETS="x86-64 aarch64_cortex-a53 aarch64_generic"
+make package                          # binaries, then apk files for all three architectures
+make package PKG_ARCHES=x86_64        # one architecture
 ```
 
-The `.apk` files go to `out/`. `OPENWRT_RELEASE` selects the SDK release (default `25.12.6`).
+The unsigned packages go to `out/packages/<apk-arch>/`. The LuCI package
+goes to `out/packages/noarch/`. Local builds are not signed.
 
-| `PKG_TARGETS`        | apk architecture     | Binary   |
-|----------------------|----------------------|----------|
-| `x86-64`             | `x86_64`             | amd64    |
-| `aarch64_cortex-a53` | `aarch64_cortex-a53` | arm64    |
-| `aarch64_generic`    | `aarch64_generic`    | arm64    |
+| apk architecture     | Go binary          |
+|----------------------|--------------------|
+| `x86_64`             | `out/serpent-amd64` |
+| `aarch64_cortex-a53` | `out/serpent-arm64` |
+| `aarch64_generic`    | `out/serpent-arm64` |
 
-## Version
+### Version
 
-The apk version comes from the git tag. `v0.3.0` gives `0.3.0`. Any other commit gives the last tag plus the commit count, for example `0.3.0_git42`. The release is `-r1`.
+The apk version comes from the git tag. `v0.3.0` gives `0.3.0`. A commit that
+is not tagged gives the last tag plus the commit count, for example
+`0.3.0_git42`. A pre-release tag uses `_` for the `-`: `v0.3.0-rc1` gives
+`0.3.0_rc1`. The package release is always `r1`. The file name is
+`<name>-<version>-r1.apk`.
 
-## Package contents
+A version on the feed does not change. A rebuild of a published version fails
+in `mkrepo.sh`. To fix a bad release, tag a new version.
+
+### Package contents
+
+`serpent-<version>-r1.apk`:
 
 - `/usr/sbin/serpent` (0755)
 - every file under `openwrt/files/`, with the same path and mode
-- conffile: `/etc/config/serpent`
+- conffile `/etc/config/serpent`, recorded as in OpenWrt's apk recipe
 - dependency: `ca-bundle`
+- install scripts, from `openwrt/install/serpent/`:
+  - post-install: reloads rpcd, runs `serpent doctor` and logs each `FAIL` line to syslog, enables and starts serpent
+  - post-upgrade: reloads rpcd, runs the same preflight, restarts serpent when it is enabled
+  - pre-deinstall: stops and disables serpent
+  - post-deinstall: reloads rpcd
+
+The preflight never fails the install.
+
+`luci-app-serpent-<version>-r1.apk` (noarch, when `luci-app-serpent/` exists):
+
+- `htdocs/` installs to `/www/`
+- `root/` installs to `/`
+- dependencies: `serpent=<version>-r1` and `luci-base`
+
+## Repository layout
+
+The feed is a static tree. GitHub Pages serves it.
+
+```
+serpent-wrt.pem                                  public key (copy of openwrt/keys/serpent-wrt.pem)
+index.html                                       install text
+apk/25.12/<channel>/<apk-arch>/packages.adb      signed apk v3 index
+apk/25.12/<channel>/<apk-arch>/SHA256SUMS        checksums of the packages in this directory
+apk/25.12/<channel>/<apk-arch>/*.apk             signed packages
+```
+
+`<channel>` is `stable` or `testing`. A tag with a `-` suffix, or a `v0.`
+tag, goes to `testing`. Other tags go to `stable`. noarch packages are in
+every architecture directory.
+
+The feed URL is `https://ecan0.github.io/serpent-wrt/`.
+
+`scripts/fetch-pages.sh` downloads the packages that the live feed already
+publishes, for both channels. `scripts/mkrepo.sh` signs the new packages, adds
+them to the tree, and rebuilds and signs every index. The deployment replaces
+the whole site, so the old packages must stay in the tree.
+
+## Add the feed to a router
+
+On the router:
+
+```sh
+wget -O /etc/apk/keys/serpent-wrt.pem https://ecan0.github.io/serpent-wrt/serpent-wrt.pem
+echo "https://ecan0.github.io/serpent-wrt/apk/25.12/stable/$(apk --print-arch)/packages.adb" \
+  > /etc/apk/repositories.d/customfeeds.list
+apk update
+apk add luci-app-serpent
+```
+
+Use `testing` in place of `stable` to get pre-releases.
+
+## Keys
+
+- The public key is `openwrt/keys/serpent-wrt.pem` in the repository. The
+  feed publishes a copy as `serpent-wrt.pem`.
+- The private key is not in the repository. It is the secret
+  `SERPENT_APK_SIGNING_KEY` in the `serpent-release` environment. Only the
+  `sign` and `publish` jobs can read it.
+- `scripts/mkrepo.sh` derives the public key from the signing key and compares
+  it with `openwrt/keys/serpent-wrt.pem`. It stops when the keys do not match.
+  The private key is never printed.
+
+### Test-only variable
+
+`SERPENT_APK_TEST_PUBKEY` replaces `openwrt/keys/serpent-wrt.pem` as the key
+that `mkrepo.sh` checks the signing key against. Use it only to test the
+signing path with a temporary key. Never set it in CI or for a release.
+
+```sh
+make repo CHANNEL=testing SERPENT_APK_SIGNING_KEY_FILE=/tmp/test/priv.pem \
+  SERPENT_APK_TEST_PUBKEY=/tmp/test/pub.pem PAGES_DIR=/tmp/test/site
+```
+
+Delete the temporary keys after the test.
+
+## Feed scripts
+
+| Script | Runs in | Purpose |
+|--------|---------|---------|
+| `scripts/mkpkg.sh` | OpenWrt SDK image (apk-tools 3) | builds the unsigned packages |
+| `scripts/fetch-pages.sh` | runner | keeps the packages that the live feed publishes |
+| `scripts/mkrepo.sh` | OpenWrt SDK image (apk-tools 3, openssl) | checks the key, signs the packages, builds the signed indexes |
+
+`make repo` runs `mkrepo.sh` in the SDK image. It needs
+`SERPENT_APK_SIGNING_KEY_FILE`. It reads the packages from `APK_DIR`
+(default `out/packages`) and writes the tree to `PAGES_DIR` (default
+`out/pages`). It signs the packages in place.
 
 ## CI
 
-- `ci.yml` job `package` builds the x86_64 package and prints its metadata and file modes.
-- `release.yml` runs on tags `v*`. It runs the T0 tests and the size and cross-build checks. It builds the binaries and packages for all three targets. It writes `SHA256SUMS`. The `publish` job runs in the `serpent-release` environment and creates or updates the GitHub release.
-- A release is a pre-release when the tag has a `-` suffix or starts with `v0.`.
+- `ci.yml` job `package` lints the packaging scripts. It builds the x86_64
+  package and prints its metadata, install scripts, file modes, and conffile.
+  It does not sign.
+- `release.yml` runs on tags `v*` as described above. It writes `SHA256SUMS`
+  after signing.

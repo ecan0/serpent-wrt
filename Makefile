@@ -12,14 +12,26 @@ SIZE_BUDGET_amd64 := 10000000
 SIZE_BUDGET_arm64 := 9300000
 
 # apk version for the package. v0.3.0 -> 0.3.0. Other commits get the last
-# tag plus the commit count: v0.3.0 with 42 commits -> 0.3.0_git42.
-APK_VERSION ?= $(shell if t=$$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null); then echo "$${t#v}"; else t=$$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null) || t=v0.0.0; echo "$${t#v}_git$$(git rev-list --count HEAD)"; fi)
-# OpenWrt SDK release and targets for `make package` (SDK tag = target-release).
+# tag plus the commit count: v0.3.0 with 42 commits -> 0.3.0_git42. apk has
+# no '-' in a version, so a pre-release tag v0.3.0-rc1 gives 0.3.0_rc1.
+APK_VERSION ?= $(shell if t=$$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null); then echo "$${t#v}"; else t=$$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null) || t=v0.0.0; echo "$${t#v}_git$$(git rev-list --count HEAD)"; fi | tr - _)
+# OpenWrt SDK release. The SDK image ships apk-tools 3 (`make package`) and
+# the SDK build system (`make package-sdk`).
 OPENWRT_RELEASE ?= 25.12.6
+SDK_IMAGE       ?= ghcr.io/openwrt/sdk:x86-64-$(OPENWRT_RELEASE)
+APK_BIN         := /builder/staging_dir/host/bin/apk
+# apk architectures of the release packages. Each one needs its binary:
+# x86_64 uses serpent-amd64, the aarch64 architectures use serpent-arm64.
+PKG_ARCHES      ?= x86_64 aarch64_cortex-a53 aarch64_generic
+APK_DIR         ?= $(abspath $(OUT))/packages
+# SDK recipe targets for `make package-sdk`.
 PKG_TARGETS     ?= x86-64
 PKG_DIR         := $(abspath $(OUT))/pkg
+# Feed channel for `make repo`: testing or stable.
+CHANNEL         ?= testing
+PAGES_DIR       ?= $(abspath $(OUT))/pages
 
-.PHONY: all generate build size test test-bpf test-t2 lint cross package clean
+.PHONY: all generate build size test test-bpf test-t2 lint cross package package-sdk apk-packages repo clean
 
 all: lint test build
 
@@ -49,8 +61,39 @@ cross:
 	CGO_ENABLED=0 GOOS=linux GOARCH=mipsle GOMIPS=softfloat $(GO) build -o /dev/null ./cmd/serpent
 	CGO_ENABLED=0 GOOS=linux GOARCH=386 $(GO) build -o /dev/null ./cmd/serpent
 
-## package: OpenWrt apk packages for PKG_TARGETS (SDK in podman; writes out/*.apk)
+## package: release apk packages for PKG_ARCHES (builds the binaries first; unsigned)
 package: build
+	$(MAKE) apk-packages
+
+## apk-packages: release apk packages from out/serpent-* (no build; mkpkg.sh in the SDK image)
+apk-packages:
+	rm -rf $(APK_DIR)
+	mkdir -p $(APK_DIR)
+	podman run --rm --user 0:0 --security-opt label=disable \
+		-e APK=$(APK_BIN) \
+		-v $(CURDIR):/src:ro \
+		-v $(APK_DIR):/out \
+		$(SDK_IMAGE) \
+		sh /src/scripts/mkpkg.sh $(APK_VERSION) /out $(PKG_ARCHES)
+	find $(APK_DIR) -name '*.apk' | sort
+
+## repo: sign the packages in APK_DIR and rebuild the feed in PAGES_DIR (needs SERPENT_APK_SIGNING_KEY_FILE)
+repo:
+	@test -n "$(SERPENT_APK_SIGNING_KEY_FILE)" || { echo "repo: set SERPENT_APK_SIGNING_KEY_FILE to the private key file" >&2; exit 1; }
+	mkdir -p $(PAGES_DIR)
+	podman run --rm --user 0:0 --security-opt label=disable \
+		-e APK=$(APK_BIN) \
+		-e SERPENT_APK_SIGNING_KEY_FILE=/run/secrets/apk-signing-key \
+		$(if $(SERPENT_APK_TEST_PUBKEY),-e SERPENT_APK_TEST_PUBKEY=/run/secrets/apk-test-pubkey -v $(abspath $(SERPENT_APK_TEST_PUBKEY)):/run/secrets/apk-test-pubkey:ro) \
+		-v $(abspath $(SERPENT_APK_SIGNING_KEY_FILE)):/run/secrets/apk-signing-key:ro \
+		-v $(CURDIR):/src:ro \
+		-v $(APK_DIR):/out \
+		-v $(PAGES_DIR):/site \
+		$(SDK_IMAGE) \
+		sh /src/scripts/mkrepo.sh $(CHANNEL) /out /site
+
+## package-sdk: OpenWrt SDK recipe build for PKG_TARGETS (not the release path; writes out/*.apk)
+package-sdk: build
 	@set -eu; \
 	for t in $(PKG_TARGETS); do \
 		case $$t in \
