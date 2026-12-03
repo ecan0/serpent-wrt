@@ -142,16 +142,18 @@ jobs:
           pkg=$(basename "$(ls out/serpent-*.x86_64.apk)")
           podman run --rm -e PKG="$pkg" -v "$PWD/out:/out:ro" \
             ghcr.io/openwrt/sdk:x86-64-25.12.6 sh -c '
+              set -e
               apk=/builder/staging_dir/host/bin/apk
               "$apk" adbdump "/out/$PKG" | sed -n "/^info:/,/^paths:/p"
+              mkdir -p /tmp/pkg
               "$apk" extract --allow-untrusted --destination /tmp/pkg "/out/$PKG"
               cd /tmp/pkg && find . -printf "%M %s %p\n" | sort -k3
-              cat lib/apk/packages/*.conffiles'
+              cat lib/apk/packages/serpent.conffiles'
 
   gate:
     name: CI Gate
     if: always()
-    needs: [lint, test, bpf, t2, generate, build]
+    needs: [lint, test, bpf, t2, generate, build, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
