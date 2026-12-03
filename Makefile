@@ -11,7 +11,15 @@ OUT      := out
 SIZE_BUDGET_amd64 := 10000000
 SIZE_BUDGET_arm64 := 9300000
 
-.PHONY: all generate build size test test-bpf test-t2 lint cross clean
+# apk version for the package. v0.3.0 -> 0.3.0. Other commits get the last
+# tag plus the commit count: v0.3.0 with 42 commits -> 0.3.0_git42.
+APK_VERSION ?= $(shell if t=$$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null); then echo "$${t#v}"; else t=$$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null) || t=v0.0.0; echo "$${t#v}_git$$(git rev-list --count HEAD)"; fi)
+# OpenWrt SDK release and targets for `make package` (SDK tag = target-release).
+OPENWRT_RELEASE ?= 25.12.6
+PKG_TARGETS     ?= x86-64
+PKG_DIR         := $(abspath $(OUT))/pkg
+
+.PHONY: all generate build size test test-bpf test-t2 lint cross package clean
 
 all: lint test build
 
@@ -40,6 +48,28 @@ cross:
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 $(GO) build -o /dev/null ./cmd/serpent
 	CGO_ENABLED=0 GOOS=linux GOARCH=mipsle GOMIPS=softfloat $(GO) build -o /dev/null ./cmd/serpent
 	CGO_ENABLED=0 GOOS=linux GOARCH=386 $(GO) build -o /dev/null ./cmd/serpent
+
+## package: OpenWrt apk packages for PKG_TARGETS (SDK in podman; writes out/*.apk)
+package: build
+	@set -eu; \
+	for t in $(PKG_TARGETS); do \
+		case $$t in \
+			x86-64) goarch=amd64;; \
+			aarch64_cortex-a53|aarch64_generic) goarch=arm64;; \
+			*) echo "unsupported package target: $$t" >&2; exit 1;; \
+		esac; \
+		stage=$(PKG_DIR)/$$t; \
+		rm -rf $$stage; mkdir -p $$stage/src/serpent $$stage/out; \
+		cp -R openwrt/Makefile openwrt/files $$stage/src/serpent/; \
+		cp $(OUT)/serpent-$$goarch $$stage/src/serpent/serpent; \
+		cp openwrt/sdk-build.sh $$stage/src/; \
+		podman run --rm --userns=keep-id:uid=1000,gid=1000 \
+			-e SERPENT_VERSION=$(APK_VERSION) \
+			-v $$stage/src:/feed:ro,Z -v $$stage/out:/out:Z \
+			ghcr.io/openwrt/sdk:$$t-$(OPENWRT_RELEASE) sh /feed/sdk-build.sh; \
+		cp $$stage/out/*.apk $(OUT)/; \
+	done; \
+	ls -l $(OUT)/*.apk
 
 ## test: T0 unit tests (tests that need root skip)
 test:
