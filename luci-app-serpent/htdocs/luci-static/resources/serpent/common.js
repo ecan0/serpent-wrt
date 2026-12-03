@@ -49,7 +49,12 @@ const RULES = {
 	feed_match: _('Feed match')
 };
 
-const LABEL_CLASS = { ok: 'success', warn: 'warning', fail: 'danger' };
+// Themes name the red label differently, and in LuCI 25.12 Bootstrap and
+// OpenWrt2020 have no red label class ("important" is blue). The fail label
+// takes the theme's error color variable. The text label is always there.
+const LABEL_CLASS = { ok: 'success', warn: 'warning', fail: 'danger error' };
+const FAIL_STYLE = 'background: var(--error-color-medium, var(--danger-color, #c62828)); ' +
+	'color: var(--on-error-color, #fff)';
 
 /*
 	formatTime shows an ECS timestamp in the router's time zone with its UTC
@@ -65,7 +70,10 @@ function formatTime(ts) {
 
 /* label prints a status with a text label. kind is ok, warn, fail, or "". */
 function label(kind, text) {
-	return E('span', { class: LABEL_CLASS[kind] ? 'label ' + LABEL_CLASS[kind] : 'label' }, text);
+	const attrs = { class: LABEL_CLASS[kind] ? 'label ' + LABEL_CLASS[kind] : 'label' };
+	if (kind === 'fail')
+		attrs.style = FAIL_STYLE;
+	return E('span', attrs, text);
 }
 
 // The wrapper scrolls sideways. "width: 0; min-width: 100%" stops the table's
