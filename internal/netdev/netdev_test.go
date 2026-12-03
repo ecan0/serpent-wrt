@@ -130,3 +130,18 @@ func TestLocalAddrsHasLoopback(t *testing.T) {
 	}
 	t.Fatalf("no loopback address in %v", addrs)
 }
+
+func TestLowerDevices(t *testing.T) {
+	base := t.TempDir()
+	for _, p := range []string{"eth1.100/lower_eth1", "eth1.100/type", "eth1/upper_eth1.100"} {
+		if err := os.MkdirAll(filepath.Join(base, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := LowerDevices(base, "eth1.100"); len(got) != 1 || got[0] != "eth1" {
+		t.Fatalf("eth1.100: %v", got)
+	}
+	if got := LowerDevices(base, "eth1"); len(got) != 0 {
+		t.Fatalf("eth1: %v", got)
+	}
+}

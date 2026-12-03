@@ -139,6 +139,19 @@ func IsL3(base, name string) (bool, error) {
 	return t != arphrdEther && t != arphrdLoopback, nil
 }
 
+// LowerDevices returns the devices below name, for example eth1 for the VLAN
+// device eth1.100. base is usually SysClassNet.
+func LowerDevices(base, name string) []string {
+	entries, _ := os.ReadDir(filepath.Join(base, name))
+	var out []string
+	for _, e := range entries {
+		if l, ok := strings.CutPrefix(e.Name(), "lower_"); ok {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // cgnat is the shared address space of RFC 6598 (carrier-grade NAT).
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 

@@ -46,6 +46,7 @@ type Env struct {
 	ZoneDevices   func(ctx context.Context, zone string) ([]string, error)
 	DeviceInfo    func(name string) (ifindex int, l3 bool, err error)
 	DeviceAddrs   func(name string) ([]netip.Addr, error)
+	LowerDevices  func(name string) []string
 	FetchStatus   func(ctx context.Context, addr string) (status.Report, error)
 }
 
@@ -159,9 +160,25 @@ func devices(ctx context.Context, env Env, cfg config.Config) ([]string, Result)
 		parts = append(parts, fmt.Sprintf("%s (ifindex %d, %s)", n, idx, kind))
 	}
 	detail := source + ": " + strings.Join(parts, ", ")
-	if len(missing) > 0 || resolveErr != nil {
+	// A device and its lower device (eth1 under eth1.100) both see each packet.
+	listed := map[string]bool{}
+	for _, n := range names {
+		listed[n] = true
+	}
+	var stacked []string
+	for _, n := range names {
+		for _, l := range env.LowerDevices(n) {
+			if listed[l] {
+				stacked = append(stacked, l+" under "+n)
+			}
+		}
+	}
+	if len(missing) > 0 || resolveErr != nil || len(stacked) > 0 {
 		if len(missing) > 0 {
 			detail += "; not found: " + strings.Join(missing, ", ")
+		}
+		if len(stacked) > 0 {
+			detail += "; each packet is counted twice: " + strings.Join(stacked, ", ") + " (list only the upper device)"
 		}
 		if resolveErr != nil {
 			detail += "; " + resolveErr.Error()
@@ -261,9 +278,10 @@ func System(cfgPath, firewallPath string) Env {
 			}
 			return l.Close()
 		},
-		LoadConfig:  func() (config.Config, error) { return config.Load(cfgPath) },
-		ZoneDevices: resolver.ZoneDevices,
-		DeviceAddrs: netdev.DeviceAddrs,
+		LoadConfig:   func() (config.Config, error) { return config.Load(cfgPath) },
+		ZoneDevices:  resolver.ZoneDevices,
+		DeviceAddrs:  netdev.DeviceAddrs,
+		LowerDevices: func(name string) []string { return netdev.LowerDevices(netdev.SysClassNet, name) },
 		DeviceInfo: func(name string) (int, bool, error) {
 			ifc, err := net.InterfaceByName(name)
 			if err != nil {

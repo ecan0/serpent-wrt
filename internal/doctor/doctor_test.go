@@ -36,7 +36,8 @@ func healthy() Env {
 			}
 			return 0, false, errors.New("no such device")
 		},
-		DeviceAddrs: func(string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("192.0.2.7")}, nil },
+		LowerDevices: func(string) []string { return nil },
+		DeviceAddrs:  func(string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("192.0.2.7")}, nil },
 		FetchStatus: func(context.Context, string) (status.Report, error) {
 			return status.Report{Version: "v0.1.0", Health: sensor.Health{Devices: []sensor.DeviceState{
 				{Name: "eth1", Attached: true}, {Name: "pppoe-wan", Attached: true},
@@ -139,5 +140,21 @@ func TestCGNATWarns(t *testing.T) {
 	r := byName(Run(context.Background(), env))["cgnat"]
 	if r.Status != Warn || !strings.Contains(r.Detail, "pppoe-wan 100.72.1.9") {
 		t.Fatalf("cgnat %+v", r)
+	}
+}
+
+func TestStackedDevicesWarn(t *testing.T) {
+	env := healthy()
+	env.ZoneDevices = func(context.Context, string) ([]string, error) { return []string{"eth1", "eth1.100"}, nil }
+	env.DeviceInfo = func(string) (int, bool, error) { return 3, false, nil }
+	env.LowerDevices = func(name string) []string {
+		if name == "eth1.100" {
+			return []string{"eth1"}
+		}
+		return nil
+	}
+	r := byName(Run(context.Background(), env))["devices"]
+	if r.Status != Warn || !strings.Contains(r.Detail, "eth1 under eth1.100") {
+		t.Fatalf("devices %+v", r)
 	}
 }
