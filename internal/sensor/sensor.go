@@ -185,6 +185,9 @@ func (s *Sensor) Health() Health {
 // reconcile makes the attachments match the resolved devices.
 func (s *Sensor) reconcile(ctx context.Context) {
 	targets, err := s.resolve(ctx)
+	if ctx.Err() != nil {
+		return // shutting down; the partial result is not useful
+	}
 	if err != nil {
 		s.log.Warn("resolve devices", "err", err)
 	}

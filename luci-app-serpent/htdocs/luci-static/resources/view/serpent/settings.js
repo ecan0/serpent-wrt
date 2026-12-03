@@ -79,7 +79,7 @@ return view.extend({
 		o.placeholder = '60';
 
 		s = m.section(form.NamedSection, 'brute_force', 'detector', _('Brute-force attempts'),
-			_('An alert when many attempts reach several hosts in the window.'));
+			_('An alert when one source makes many attempts to one port, or tries the same port on several hosts, in the window.'));
 
 		o = s.option(form.Flag, 'enabled', _('Enabled'));
 		o.default = '1';
