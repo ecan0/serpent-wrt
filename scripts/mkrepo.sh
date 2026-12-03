@@ -151,7 +151,7 @@ has releases. The <code>testing</code> channel has pre-releases.</p>
 <h2>Add the feed to a router</h2>
 <pre>
 wget -O /etc/apk/keys/serpent-wrt.pem @BASE@/serpent-wrt.pem
-echo "@BASE@/apk/25.12/stable/$(apk --print-arch)/packages.adb" &gt; /etc/apk/repositories.d/customfeeds.list
+echo "@BASE@/apk/25.12/stable/$(apk --print-arch)/packages.adb" &gt; /etc/apk/repositories.d/serpent.list
 apk update
 apk add luci-app-serpent
 </pre>

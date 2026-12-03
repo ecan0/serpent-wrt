@@ -105,12 +105,25 @@ On the router:
 ```sh
 wget -O /etc/apk/keys/serpent-wrt.pem https://ecan0.github.io/serpent-wrt/serpent-wrt.pem
 echo "https://ecan0.github.io/serpent-wrt/apk/25.12/stable/$(apk --print-arch)/packages.adb" \
-  > /etc/apk/repositories.d/customfeeds.list
+  > /etc/apk/repositories.d/serpent.list
 apk update
 apk add luci-app-serpent
 ```
 
 Use `testing` in place of `stable` to get pre-releases.
+
+## Upgrade and rollback
+
+- `apk upgrade serpent luci-app-serpent` installs the new version. The
+  post-upgrade script restarts the daemon. A changed `/etc/config/serpent`
+  stays; the new default goes to `/etc/config/serpent.apk-new`.
+- The sensor is off during the restart. On an x86_64 test router, the time
+  from stop to attach was about 50 ms (from the daemon log).
+- To go back, install the older version from the feed:
+  `apk add serpent=<version>-r1 luci-app-serpent=<version>-r1` (the LuCI
+  package needs the same serpent version). The feed keeps every published
+  version. This pins the versions. To remove the pin, run
+  `apk add serpent luci-app-serpent`, then `apk upgrade`.
 
 ## Keys
 
