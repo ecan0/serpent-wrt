@@ -46,6 +46,9 @@ const queueSize = 4096
 // tick is the interval of state pruning and summary flushing.
 const tick = 10 * time.Second
 
+// heartbeatDelay is the time from start to the first heartbeat.
+const heartbeatDelay = 10 * time.Second
+
 // Daemon is one running instance.
 type Daemon struct {
 	opt     Options
@@ -169,7 +172,15 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	start(func() { d.pipeline(ctx, *cfg) })
 	if cfg.Sinks.Heartbeat > 0 {
-		start(func() { sink.Heartbeat(ctx, cfg.Sinks.Heartbeat, d.heartbeat, d.sinks) })
+		start(func() {
+			// Wait for the first attach, so the first heartbeat shows the devices.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(heartbeatDelay):
+			}
+			sink.Heartbeat(ctx, cfg.Sinks.Heartbeat, d.heartbeat, d.sinks)
+		})
 	}
 	statusErr := make(chan error, 1)
 	start(func() {
