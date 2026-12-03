@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ecan0/serpent-wrt/internal/audit"
 	"github.com/ecan0/serpent-wrt/internal/config"
 	"github.com/ecan0/serpent-wrt/internal/daemon"
 	"github.com/ecan0/serpent-wrt/internal/doctor"
@@ -40,6 +41,7 @@ type command struct {
 
 var commands = map[string]command{
 	"doctor":   {runDoctor, "check that this router can run serpent"},
+	"audit":    {runAudit, "check the exposure and configuration of this router (read-only)"},
 	"run":      {runDaemon, "run the sensor daemon (procd starts this)"},
 	"selftest": {runSelftest, "prove the kernel program and the detection pipeline work (root)"},
 	"status":   {runStatus, "print the status of the running daemon"},
@@ -124,6 +126,26 @@ func runSelftest(args []string, stdout, stderr io.Writer) int {
 	}
 	if selftest.Failed(rs) {
 		return 1
+	}
+	return 0
+}
+
+func runAudit(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "print JSON")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rs := audit.Run(context.Background(), audit.System("/"))
+	if *asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(rs)
+	} else {
+		for _, r := range rs {
+			fmt.Fprintf(stdout, "%-4s  %-14s %s\n", strings.ToUpper(r.Status), r.Name, r.Detail)
+		}
 	}
 	return 0
 }

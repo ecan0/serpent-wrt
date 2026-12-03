@@ -126,9 +126,11 @@ func TestList(t *testing.T) {
 	}
 	t.Logf("list: %s", strings.TrimSpace(out))
 	want := map[string]any{
-		"status": map[string]any{},
-		"doctor": map[string]any{},
-		"events": map[string]any{"limit": float64(32)},
+		"status":   map[string]any{},
+		"doctor":   map[string]any{},
+		"audit":    map[string]any{},
+		"selftest": map[string]any{},
+		"events":   map[string]any{"limit": float64(32)},
 	}
 	if got := decodeObject(t, out); !reflect.DeepEqual(got, want) {
 		t.Errorf("list = %v, want %v", got, want)
@@ -208,6 +210,67 @@ func TestDoctorUnexpectedExit(t *testing.T) {
 	}
 }
 
+func TestAudit(t *testing.T) {
+	const checks = `[{"name":"cgnat","status":"ok","detail":"no carrier-grade NAT address on WAN"},{"name":"upnp","status":"info","detail":"UPnP is off"}]`
+	f := newFixture(t, fmt.Sprintf("[ \"$*\" = \"audit --json\" ] || exit 9\necho '%s'\n", checks))
+	out, err := f.run("", "call", "audit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("audit: %s", strings.TrimSpace(out))
+	list, ok := decodeObject(t, out)["checks"].([]any)
+	if !ok || len(list) != 2 {
+		t.Fatalf("checks = %s, want an array of 2", out)
+	}
+	if first := list[0].(map[string]any)["name"]; first != "cgnat" {
+		t.Errorf("first check = %v, want cgnat", first)
+	}
+}
+
+func TestAuditCannotRun(t *testing.T) {
+	f := newFixture(t, "exit 1\n")
+	if _, err := f.run("", "call", "audit"); err == nil {
+		t.Error("audit that cannot run succeeded, want an error")
+	}
+}
+
+func TestSelftest(t *testing.T) {
+	const checks = `[{"name":"bpf","status":"ok","detail":"loaded"},{"name":"tcx","status":"fail","detail":"no TCX"}]`
+	cases := []struct {
+		name       string
+		exit       int
+		wantFailed bool
+	}{
+		{"no failed checks", 0, false},
+		{"failed check", 1, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, fmt.Sprintf("[ \"$*\" = \"selftest --json\" ] || exit 9\necho '%s'\nexit %d\n", checks, tc.exit))
+			out, err := f.run("", "call", "selftest")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("selftest: %s", strings.TrimSpace(out))
+			got := decodeObject(t, out)
+			if got["failed"] != tc.wantFailed {
+				t.Errorf("failed = %v, want %v", got["failed"], tc.wantFailed)
+			}
+			list, ok := got["checks"].([]any)
+			if !ok || len(list) != 2 {
+				t.Fatalf("checks = %v, want an array of 2", got["checks"])
+			}
+		})
+	}
+}
+
+func TestSelftestUnexpectedExit(t *testing.T) {
+	f := newFixture(t, "exit 2\n")
+	if _, err := f.run("", "call", "selftest"); err == nil {
+		t.Error("selftest with exit status 2 succeeded, want an error")
+	}
+}
+
 func TestEventsLimit(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -272,10 +335,12 @@ func TestSampleOutputs(t *testing.T) {
 	f := newFixture(t, `case "$1" in
 status) echo '{"running":true,"version":"0.3.0"}' ;;
 doctor) echo '[{"name":"kernel","status":"ok","detail":"6.12"}]' ;;
+audit) echo '[{"name":"cgnat","status":"ok","detail":"none"}]' ;;
+selftest) echo '[{"name":"tcx","status":"ok","detail":"attached"}]' ;;
 esac
 `)
 	writeEvents(t, f.events, 3)
-	for _, args := range [][]string{{"call", "status"}, {"call", "doctor"}} {
+	for _, args := range [][]string{{"call", "status"}, {"call", "doctor"}, {"call", "audit"}, {"call", "selftest"}} {
 		out, err := f.run("", args...)
 		if err != nil {
 			t.Fatal(err)
