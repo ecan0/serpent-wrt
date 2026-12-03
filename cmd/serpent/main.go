@@ -193,34 +193,68 @@ func runDaemon(args []string, _, stderr io.Writer) int {
 		return 0
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	// Keep SIGHUP caught for the whole run, also between two daemon instances.
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+
+	for {
+		next, code, restart := runOnce(ctx, cfg, *path, hup, level, log)
+		if !restart {
+			return code
+		}
+		cfg = next
+		if !cfg.Enabled {
+			log.Info("disabled in the configuration")
+			return 0
+		}
+		log.Info("restarting to apply the new configuration")
+	}
+}
+
+// runOnce runs one daemon instance. It returns restart=true with the new
+// configuration when a reload changed settings that need a new instance.
+func runOnce(ctx context.Context, cfg config.Config, path string, hup <-chan os.Signal,
+	level *slog.LevelVar, log *slog.Logger) (next config.Config, code int, restart bool) {
 	d, err := daemon.New(cfg, daemon.Options{
 		Version: version, FirewallPath: firewallPath, KeyPath: keyPath, Log: log, Level: level,
 	})
 	if err != nil {
 		log.Error("start", "err", err)
-		return 1
+		return cfg, 1, false
 	}
 	defer d.Close()
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	go watchReload(ctx, *path, d, log)
-	go logSummary(ctx, d, log)
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	restartCh := make(chan config.Config, 1)
+	go watchReload(runCtx, path, hup, d, log, func(c config.Config) {
+		restartCh <- c
+		cancel()
+	})
+	go logSummary(runCtx, d, log)
 
 	log.Info("started", "version", version, "mode", cfg.Mode)
-	if err := d.Run(ctx); err != nil {
-		log.Error("stopped with an error", "err", err)
-		return 1
+	runErr := d.Run(runCtx)
+	select {
+	case c := <-restartCh:
+		return c, 0, true
+	default:
+	}
+	if runErr != nil {
+		log.Error("stopped with an error", "err", runErr)
+		return cfg, 1, false
 	}
 	log.Info("stopped")
-	return 0
+	return cfg, 0, false
 }
 
-// watchReload applies a new configuration on SIGHUP (procd reload).
-func watchReload(ctx context.Context, path string, d *daemon.Daemon, log *slog.Logger) {
-	hup := make(chan os.Signal, 1)
-	signal.Notify(hup, syscall.SIGHUP)
-	defer signal.Stop(hup)
+// watchReload applies a new configuration on SIGHUP (procd reload). Devices
+// and the log level change in place. Other changes call restart once.
+func watchReload(ctx context.Context, path string, hup <-chan os.Signal, d *daemon.Daemon,
+	log *slog.Logger, restart func(config.Config)) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -233,7 +267,8 @@ func watchReload(ctx context.Context, path string, d *daemon.Daemon, log *slog.L
 			continue
 		}
 		if !d.Apply(next) {
-			log.Warn("reload: devices and log level applied; restart the service to apply the other changes")
+			restart(next)
+			return
 		}
 		log.Info("reloaded")
 	}

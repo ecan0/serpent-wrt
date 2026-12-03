@@ -29,8 +29,20 @@ start_service() {
 	procd_close_instance
 }
 
+# The daemon applies a new configuration on SIGHUP. It restarts its pipeline
+# in place when a setting needs that. "enabled 0" stops the service.
 reload_service() {
-	procd_send_signal serpent '*' HUP
+	local enabled
+
+	config_load serpent
+	config_get_bool enabled main enabled 1
+	if [ "$enabled" -eq 0 ]; then
+		stop
+	elif ! running; then
+		start
+	else
+		procd_send_signal serpent '*' HUP
+	fi
 }
 
 service_triggers() {
