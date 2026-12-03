@@ -135,7 +135,14 @@ With `hash`, one address always gives the same value with the same key.
 The SIEM can correlate events for one LAN host, but it does not see the
 address. Keep the key secret. If you change the key, the values change.
 
-Redaction does not change `message`.
+Redaction also changes these fields:
+
+- `threat.indicator.ip`: if it is a LAN address, the daemon removes it in
+  the two modes. ECS has no indicator field for the hash.
+- `message`: the daemon replaces each hidden address in the text. `omit`
+  writes `[lan]`. `hash` writes the same `lan-` value as the address
+  field. Only a complete address changes: if the daemon hides
+  `192.168.1.1`, the text `192.168.1.10` does not change.
 
 ## Wazuh
 

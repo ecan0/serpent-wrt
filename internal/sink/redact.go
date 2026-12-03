@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
+	"strings"
 
 	"github.com/ecan0/serpent-wrt/internal/event"
 )
@@ -31,10 +32,10 @@ const (
 // MinRedactKeyLen is the minimum key length for RedactHash, in bytes.
 const MinRedactKeyLen = 16
 
-// Redactor hides LAN identifiers before an event leaves the router. It
-// changes source.ip and destination.ip when the address is a LAN address
-// (see IsLAN). It does not change threat.indicator.ip, because a feed
-// lists public addresses, and it does not change the message text.
+// Redactor hides LAN identifiers before an event leaves the router. A LAN
+// address is an address for which IsLAN is true. Redactor hides LAN
+// addresses in source.ip, destination.ip, and threat.indicator.ip. It
+// also replaces the text of each hidden address in the message.
 type Redactor struct {
 	mode RedactMode
 	key  []byte
@@ -74,28 +75,129 @@ func IsLAN(a netip.Addr) bool {
 	return a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsLoopback()
 }
 
-// Apply returns e with LAN addresses hidden. It does not change the
-// endpoints that e points to: it makes new ones.
+// Apply returns e with LAN addresses hidden:
+//
+//   - source.ip and destination.ip: omit clears the IP. hash clears the IP
+//     and puts the hash in the address field.
+//   - threat.indicator.ip: both modes clear it. ECS has no indicator
+//     address field for the hash.
+//   - message: each hidden address in the text becomes "[lan]" (omit) or
+//     the hash (hash). Only a complete address matches: hiding
+//     192.168.1.1 does not change 192.168.1.10.
+//
+// Apply does not change the structs that e points to: it makes new ones.
 func (r Redactor) Apply(e event.Event) event.Event {
 	if r.Mode() == RedactNone {
 		return e
 	}
-	e.Source = r.endpoint(e.Source)
-	e.Destination = r.endpoint(e.Destination)
+	var buf [3]netip.Addr
+	hidden := buf[:0]
+	e.Source, hidden = r.endpoint(e.Source, hidden)
+	e.Destination, hidden = r.endpoint(e.Destination, hidden)
+	if e.Threat != nil && e.Threat.Indicator != nil && IsLAN(e.Threat.Indicator.IP) {
+		hidden = append(hidden, e.Threat.Indicator.IP)
+		th, ind := *e.Threat, *e.Threat.Indicator
+		ind.IP = netip.Addr{}
+		th.Indicator = &ind
+		e.Threat = &th
+	}
+	if e.Message != "" {
+		for _, a := range hidden {
+			e.Message = r.scrub(e.Message, a)
+		}
+	}
 	return e
 }
 
-func (r Redactor) endpoint(p *event.Endpoint) *event.Endpoint {
+func (r Redactor) endpoint(p *event.Endpoint, hidden []netip.Addr) (*event.Endpoint, []netip.Addr) {
 	if p == nil || !IsLAN(p.IP) {
-		return p
+		return p, hidden
 	}
 	ep := *p
 	if r.mode == RedactHash {
 		ep.Address = r.hash(p.IP)
 	}
 	ep.IP = netip.Addr{}
-	return &ep
+	return &ep, append(hidden, p.IP)
 }
+
+// scrub replaces the text of a in msg. It replaces the full form first,
+// for example "fe80::1%br-lan" or "::ffff:192.168.1.1", and then the form
+// without a zone and without the IPv4-mapped prefix.
+func (r Redactor) scrub(msg string, a netip.Addr) string {
+	repl := "[lan]"
+	if r.mode == RedactHash {
+		repl = r.hash(a)
+	}
+	full, bare := a.String(), a.WithZone("").Unmap().String()
+	msg = replaceAddr(msg, full, repl)
+	if bare != full {
+		msg = replaceAddr(msg, bare, repl)
+	}
+	return msg
+}
+
+// replaceAddr replaces each occurrence of the address text addr in s that
+// is not part of a longer address. A port after an IPv4 address
+// ("192.168.1.1:22") and a full stop at the end of a sentence are not
+// part of the address.
+func replaceAddr(s, addr, repl string) string {
+	if !strings.Contains(s, addr) {
+		return s
+	}
+	v6 := strings.IndexByte(addr, ':') >= 0
+	var b strings.Builder
+	i := 0
+	for {
+		j := strings.Index(s[i:], addr)
+		if j < 0 {
+			break
+		}
+		j += i
+		end := j + len(addr)
+		if addrStart(s, j, v6) && addrEnd(s, end, v6) {
+			b.WriteString(s[i:j])
+			b.WriteString(repl)
+			i = end
+			continue
+		}
+		b.WriteString(s[i : j+1])
+		i = j + 1
+	}
+	b.WriteString(s[i:])
+	return b.String()
+}
+
+// addrStart reports whether an address can start at s[i].
+func addrStart(s string, i int, v6 bool) bool {
+	if i == 0 {
+		return true
+	}
+	c := s[i-1]
+	if v6 {
+		return !isHex(c) && c != ':' && c != '.'
+	}
+	return !isDigit(c) && c != '.'
+}
+
+// addrEnd reports whether an address can end before s[i].
+func addrEnd(s string, i int, v6 bool) bool {
+	if i == len(s) {
+		return true
+	}
+	switch c := s[i]; {
+	case c == '.':
+		return i+1 == len(s) || !isDigit(s[i+1])
+	case v6:
+		return !isHex(c) && c != ':'
+	default:
+		return !isDigit(c)
+	}
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+func isHex(c byte) bool { return isDigit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
 
 // hash returns "lan-" and the first 8 hex digits of
 // HMAC-SHA256(key, address bytes). The address bytes are the 4-byte or
