@@ -57,6 +57,11 @@ All settings are in `/etc/config/serpent`.
   internet cannot reach the router. `serpent doctor` and `serpent status`
   show this. Outbound feed matches still work.
 
+The rpcd plugin exposes the ubus object `serpent`. Run
+`ubus call serpent status`, `ubus call serpent doctor`, or
+`ubus call serpent events '{"limit":20}'` (1 to 500, default 50). LuCI needs the
+`luci-app-serpent` ACL group to read these methods.
+
 ## Build
 
 Go 1.26 or later. The compiled eBPF object is in the repository, so a build

@@ -1,0 +1,10 @@
+{
+	"luci-app-serpent": {
+		"description": "Read serpent status, diagnostics, and events",
+		"read": {
+			"ubus": {
+				"serpent": [ "status", "doctor", "events" ]
+			}
+		}
+	}
+}
