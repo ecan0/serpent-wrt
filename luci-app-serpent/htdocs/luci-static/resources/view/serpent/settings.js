@@ -2,6 +2,7 @@
 'require view';
 'require form';
 'require uci';
+'require serpent.common';
 
 const FEEDS = [
 	[ 'spamhaus_drop_v4', _('Spamhaus DROP (IPv4)'),

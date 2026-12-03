@@ -7,6 +7,17 @@
 	method of the serpent object. The pages never read files.
 */
 
+/*
+	Some themes show no focus ring on links or inputs. Add one inside the
+	serpent views only, so keyboard users can see where they are.
+*/
+if (!document.getElementById('serpent-focus')) {
+	document.head.appendChild(E('style', { id: 'serpent-focus' },
+		'#view a:focus-visible, #view button:focus-visible, #view input:focus-visible, ' +
+		'#view select:focus-visible, #view textarea:focus-visible, #view [tabindex]:focus-visible ' +
+		'{ outline: 2px solid currentColor; outline-offset: 2px; }'));
+}
+
 const callStatus = rpc.declare({
 	object: 'serpent',
 	method: 'status',
@@ -57,8 +68,10 @@ function label(kind, text) {
 	return E('span', { class: LABEL_CLASS[kind] ? 'label ' + LABEL_CLASS[kind] : 'label' }, text);
 }
 
+// The wrapper scrolls sideways. "width: 0; min-width: 100%" stops the table's
+// own width from widening the page in themes with flex layouts.
 function table(head, rows) {
-	return E('div', { style: 'overflow-x: auto' }, E('table', { class: 'table' }, [
+	return E('div', { style: 'overflow-x: auto; width: 0; min-width: 100%' }, E('table', { class: 'table' }, [
 		E('tr', { class: 'tr table-titles' }, head.map((h) => E('th', { class: 'th' }, h))),
 		...rows
 	]));

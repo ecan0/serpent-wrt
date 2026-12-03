@@ -368,7 +368,7 @@ func (d *Daemon) Report() status.Report {
 			if netdev.IsCGNAT(a) {
 				r.CGNAT = true
 				r.Notices = append(r.Notices, fmt.Sprintf(
-					"CGNAT: %s has %s. Inbound internet scans cannot reach this router.", dev.Name, a))
+					"CGNAT: %s has %s.", dev.Name, a))
 			}
 		}
 	}
