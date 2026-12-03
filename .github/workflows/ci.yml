@@ -122,6 +122,32 @@ jobs:
       - name: Tier 2 cross-build (armv7, mipsle, i386)
         run: make cross
 
+  package:
+    name: OpenWrt package (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Build the apk in the OpenWrt 25.12 SDK (podman)
+        run: make package
+      - name: Package metadata and contents
+        run: |
+          set -eu
+          pkg=$(basename "$(ls out/serpent-*.x86_64.apk)")
+          podman run --rm -e PKG="$pkg" -v "$PWD/out:/out:ro" \
+            ghcr.io/openwrt/sdk:x86-64-25.12.6 sh -c '
+              apk=/builder/staging_dir/host/bin/apk
+              "$apk" adbdump "/out/$PKG" | sed -n "/^info:/,/^paths:/p"
+              "$apk" extract --allow-untrusted --destination /tmp/pkg "/out/$PKG"
+              cd /tmp/pkg && find . -printf "%M %s %p\n" | sort -k3
+              cat lib/apk/packages/*.conffiles'
+
   gate:
     name: CI Gate
     if: always()

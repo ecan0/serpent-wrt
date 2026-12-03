@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: '1.26.x'
+
+jobs:
+  checks:
+    name: Release checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: T0 unit tests
+        run: make test
+      - name: Static binaries within the size budget
+        run: make size
+      - name: Tier 2 cross-build (armv7, mipsle, i386)
+        run: make cross
+
+  package:
+    name: Binaries and OpenWrt packages
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: OpenWrt packages (podman, OpenWrt 25.12 SDK)
+        run: make package PKG_TARGETS="x86-64 aarch64_cortex-a53 aarch64_generic"
+      - name: Name the release files and write SHA256SUMS
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          mkdir release
+          cp out/serpent-amd64 "release/serpent-${TAG}-linux-amd64"
+          cp out/serpent-arm64 "release/serpent-${TAG}-linux-arm64"
+          cp out/serpent-*.apk release/
+          cd release
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: serpent-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release
+          path: release/
+      - name: Create the release, or upload to the existing one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          # Tags with a pre-release suffix and the 0.x series are pre-releases.
+          case "$TAG" in
+            *-*|v0.*) set -- --prerelease ;;
+            *) set -- ;;
+          esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber release/*
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes "$@" release/*
+          fi
