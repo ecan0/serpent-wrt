@@ -1,0 +1,27 @@
+<!-- SPDX-License-Identifier: GPL-2.0
+
+  serpent decoder for Wazuh.
+
+  serpent sends RFC 5424 syslog messages. MSG is the ECS event JSON:
+
+    <PRI>1 TIMESTAMP HOSTNAME serpent PROCID MSGID - {"@timestamp":...}
+
+  Wazuh can remove the <PRI> part before the decoders see the line, so
+  the pattern accepts the line with or without it. The pattern writes
+  "<" and ">" as "&lt;" and "&gt;" because the file is XML.
+
+  The parent decoder matches the header. The child decoder decodes the
+  JSON after the header. The JSON fields keep their ECS names, for
+  example event.action, source.ip, destination.port,
+  threat.indicator.provider, and observer.hostname. In alerts, the
+  fields are under data.*.
+-->
+
+<decoder name="serpent">
+  <prematch type="pcre2">^(?:&lt;\d{1,3}&gt;)?1 \S+ \S+ serpent \S+ \S+ - </prematch>
+</decoder>
+
+<decoder name="serpent-json">
+  <parent>serpent</parent>
+  <plugin_decoder offset="after_parent">JSON_Decoder</plugin_decoder>
+</decoder>

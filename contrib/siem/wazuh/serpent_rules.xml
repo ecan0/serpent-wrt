@@ -1,0 +1,81 @@
+<!-- SPDX-License-Identifier: GPL-2.0
+
+  serpent rules for Wazuh.
+
+  Rule ID range: 100200-100299. These rules replace the rules for
+  serpent-wrt 0.1 and earlier, which used the same range.
+
+    100200  any serpent syslog message (decoder "serpent")       level 3
+    100201  any serpent event in JSON input (decoder "json")     level 3
+      100210  event.kind is alert                                level 8
+        100211  event.action is ext_scan                         level 10
+        100212  event.action is brute_force                      level 10
+        100213  event.action is feed_match                       level 12
+      100220  event.action is heartbeat                          level 3
+
+  Missing heartbeat: a Wazuh rule matches only an event that arrives.
+  No rule can match a heartbeat that does not arrive. Rule 100220 stores
+  each heartbeat in the indexer. Use an indexer monitor that alerts when
+  no rule 100220 alert arrives from an observer.hostname for three
+  heartbeat intervals. See contrib/siem/README.md.
+-->
+
+<group name="serpent,ids,">
+
+  <rule id="100200" level="3">
+    <decoded_as>serpent</decoded_as>
+    <description>serpent: event received</description>
+  </rule>
+
+  <rule id="100201" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="observer.product">^serpent$</field>
+    <description>serpent: event received</description>
+  </rule>
+
+  <rule id="100210" level="8">
+    <if_sid>100200, 100201</if_sid>
+    <field name="event.kind">^alert$</field>
+    <description>serpent: $(event.action) from $(source.ip) on $(observer.hostname)</description>
+    <group>serpent_alert,</group>
+  </rule>
+
+  <!-- External scan: one remote source probes many ports or hosts. -->
+  <rule id="100211" level="10">
+    <if_sid>100210</if_sid>
+    <field name="event.action">^ext_scan$</field>
+    <description>serpent: inbound scan from $(source.ip) on $(observer.hostname)</description>
+    <mitre>
+      <id>T1595</id>
+    </mitre>
+    <group>serpent_ext_scan,recon,</group>
+  </rule>
+
+  <!-- Brute force: one remote source makes many attempts on one service. -->
+  <rule id="100212" level="10">
+    <if_sid>100210</if_sid>
+    <field name="event.action">^brute_force$</field>
+    <description>serpent: brute force from $(source.ip) to port $(destination.port) on $(observer.hostname)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>serpent_brute_force,authentication_failures,</group>
+  </rule>
+
+  <!-- Feed match: traffic from an address on a threat feed. -->
+  <rule id="100213" level="12">
+    <if_sid>100210</if_sid>
+    <field name="event.action">^feed_match$</field>
+    <description>serpent: $(source.ip) is on feed $(threat.indicator.provider), seen on $(observer.hostname)</description>
+    <group>serpent_feed_match,</group>
+  </rule>
+
+  <!-- Heartbeat: the sensor is alive. The indexer monitor uses it. -->
+  <rule id="100220" level="3">
+    <if_sid>100200, 100201</if_sid>
+    <field name="event.action">^heartbeat$</field>
+    <description>serpent: heartbeat from $(observer.hostname)</description>
+    <group>serpent_heartbeat,</group>
+  </rule>
+
+</group>
