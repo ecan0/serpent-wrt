@@ -14,15 +14,17 @@ known-bad sources in threat feeds.
 
 ## Status
 
-serpent is a rebuild of `serpent-wrt` v0.x. There is no release yet.
-The target for `v1.0.0` is January 7, 2027.
+serpent is a rebuild of the legacy `serpent-wrt`. The latest release is
+[v0.2.0](https://github.com/ecan0/serpent-wrt/releases/tag/v0.2.0), a
+detect-only pre-release with binaries for amd64 and arm64. The target for
+`v1.0.0` is January 7, 2027.
 
 - Design: [docs/architecture.md](docs/architecture.md)
 - Roadmap: [docs/roadmap.md](docs/roadmap.md)
 
-The v0.x code and releases are in
+The legacy code and releases are in
 [`ecan0/serpent-wrt-legacy`](https://github.com/ecan0/serpent-wrt-legacy) (archived).
-Do not install v0.x and serpent on the same router.
+Do not install the legacy daemon and serpent on the same router.
 
 ## Requirements
 
