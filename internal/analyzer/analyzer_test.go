@@ -142,3 +142,39 @@ func TestStateIsBounded(t *testing.T) {
 		t.Fatalf("%d scan keys, limit %d", n, MaxKeys)
 	}
 }
+
+func udp(src, dst string, sport, dport uint16, at time.Duration) sensor.Observation {
+	o := syn(src, dst, sport, dport, at)
+	o.Kind, o.Transport = "udp_new", "udp"
+	return o
+}
+
+// Replies from DNS, NTP, QUIC, and STUN servers to many ephemeral ports are
+// not a scan; a UDP scan of service ports from a high port is.
+func TestUDPRepliesAreNotScans(t *testing.T) {
+	for _, sport := range []uint16{53, 123, 443, 3478, 19302} {
+		a := New(DefaultConfig())
+		for p := range uint16(40) {
+			if got := a.Observe(udp("8.8.8.8", "192.0.2.1", sport, 40000+p, time.Duration(p)*time.Second)); len(got) != 0 {
+				t.Fatalf("source port %d: detections %v", sport, rules(got))
+			}
+		}
+	}
+	a := New(DefaultConfig())
+	var got []Detection
+	for p := range uint16(20) {
+		got = append(got, a.Observe(udp("198.51.100.7", "192.0.2.1", 51000, 1+p*7, time.Duration(p)*time.Second))...)
+	}
+	if len(got) != 1 || got[0].Rule != RuleExtScan {
+		t.Fatalf("UDP scan of low ports: detections %v", rules(got))
+	}
+	// A scan of high ports from a high source port is still a scan.
+	a = New(DefaultConfig())
+	got = nil
+	for p := range uint16(20) {
+		got = append(got, a.Observe(udp("198.51.100.8", "192.0.2.1", 51000, 3000+p, time.Duration(p)*time.Second))...)
+	}
+	if len(got) != 1 {
+		t.Fatalf("UDP scan of high ports: detections %v", rules(got))
+	}
+}

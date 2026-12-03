@@ -120,6 +120,9 @@ func (a *Analyzer) Observe(o sensor.Observation) []Detection {
 	if o.Direction != "inbound" || (o.Kind != "tcp_syn" && o.Kind != "udp_new") {
 		return out
 	}
+	if o.Kind == "udp_new" && udpReply(o.SourcePort, o.DestinationPort) {
+		return out
+	}
 	if a.cfg.ExtScan.Enabled {
 		if d, ok := a.extScan(o); ok {
 			out = append(out, d)
@@ -131,6 +134,19 @@ func (a *Analyzer) Observe(o sensor.Observation) []Detection {
 		}
 	}
 	return out
+}
+
+// udpServicePorts are UDP source ports of services above 1023 whose replies
+// reach many local ports: STUN/TURN, IPsec NAT-T, mDNS, and Google STUN.
+var udpServicePorts = map[uint16]bool{3478: true, 4500: true, 5349: true, 5353: true, 19302: true}
+
+// udpReply reports whether a UDP packet looks like a reply: it comes from a
+// service port and goes to an ephemeral port. The sensor sees packets before
+// conntrack, so replies to DNS, NTP, and QUIC from one server to many
+// local or NAT ports would otherwise look like a UDP port scan. A scan that
+// sends from port 53 to high ports is missed; a scan of service ports is not.
+func udpReply(sport, dport uint16) bool {
+	return dport >= 1024 && (sport < 1024 || udpServicePorts[sport])
 }
 
 func (a *Analyzer) extScan(o sensor.Observation) (Detection, bool) {

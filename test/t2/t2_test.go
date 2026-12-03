@@ -57,6 +57,7 @@ const (
 	srcScanDrop = "11.0.0.12" // S3a: TCP scan, firewall drops
 	srcUDPDrop  = "11.0.0.13" // S3b: UDP scan, firewall drops
 	srcNormal   = "11.0.0.14" // S6: normal traffic
+	srcDNS      = "11.0.0.15" // S6: DNS replies to many local ports
 )
 
 // helper is the traffic job that the test binary runs in a namespace.
@@ -66,6 +67,8 @@ type helper struct {
 	To    string `json:"to"`
 	Ports []int  `json:"ports"`
 	Count int    `json:"count"` // connections per port
+	// SrcPort sends UDP from this port, one packet per destination port.
+	SrcPort int `json:"src_port,omitempty"`
 }
 
 func TestMain(m *testing.M) {
@@ -84,6 +87,18 @@ func TestMain(m *testing.M) {
 // runHelper sends the traffic. Connections are not expected to succeed: the
 // sensor sees the first packet before the firewall.
 func runHelper(h helper) {
+	if h.Proto == "udp" && h.SrcPort != 0 {
+		c, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP(h.From), Port: h.SrcPort})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		defer func() { _ = c.Close() }()
+		for _, p := range h.Ports {
+			_, _ = c.WriteToUDP([]byte("t2"), &net.UDPAddr{IP: net.ParseIP(h.To), Port: p})
+		}
+		return
+	}
 	var wg sync.WaitGroup
 	for _, p := range h.Ports {
 		for range max(h.Count, 1) {
@@ -152,7 +167,7 @@ func setupNetwork(t *testing.T) {
 	run(t, "ip", "link", "add", "t2m0", "type", "veth", "peer", "t2m1", "netns", nsRtr)
 	t.Cleanup(func() { _ = exec.Command("ip", "link", "del", "t2m0").Run() })
 
-	for _, a := range []string{"11.0.0.2", srcScan, srcBrute, srcScanDrop, srcUDPDrop, srcNormal, feedAddr} {
+	for _, a := range []string{"11.0.0.2", srcScan, srcBrute, srcScanDrop, srcUDPDrop, srcNormal, srcDNS, feedAddr} {
 		nsRun(t, nsWAN, "ip", "addr", "add", a+"/24", "dev", "t2w0")
 	}
 	nsRun(t, nsRtr, "ip", "addr", "add", routerWAN+"/24", "dev", "t2w1")
@@ -425,9 +440,10 @@ func TestScenarios(t *testing.T) {
 	})
 	t.Run("S6_normal_traffic_no_alert", func(t *testing.T) {
 		traffic(t, nsWAN, helper{Proto: "tcp", From: srcNormal, To: routerWAN, Ports: []int{80, 443}, Count: 3})
+		traffic(t, nsWAN, helper{Proto: "udp", From: srcDNS, To: routerWAN, Ports: ports(40000, 40), SrcPort: 53})
 		time.Sleep(2 * time.Second)
 		for _, e := range readEvents(t, events) {
-			if e.Source.IP == srcNormal {
+			if e.Source.IP == srcNormal || e.Source.IP == srcDNS {
 				t.Fatalf("alert for normal traffic: %+v", e)
 			}
 		}
