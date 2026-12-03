@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ecan0/serpent-wrt/internal/feed"
 	"github.com/ecan0/serpent-wrt/internal/sensor"
+	"github.com/ecan0/serpent-wrt/internal/sink"
 )
 
 // Report is the body of GET /status.
@@ -21,6 +23,24 @@ type Report struct {
 	Mode    string    `json:"mode"`
 	Started time.Time `json:"started"`
 	sensor.Health
+	// CGNAT is true when a WAN device has an address in 100.64.0.0/10.
+	CGNAT    bool                `json:"cgnat"`
+	Notices  []string            `json:"notices,omitempty"`
+	Pipeline Pipeline            `json:"pipeline"`
+	Feeds    []feed.SourceHealth `json:"feeds,omitempty"`
+	Sinks    []sink.Health       `json:"sinks,omitempty"`
+}
+
+// Pipeline counts the work after the kernel program.
+type Pipeline struct {
+	Observations        uint64 `json:"observations"`
+	ObservationsDropped uint64 `json:"observations_dropped"`
+	Detections          uint64 `json:"detections"`
+	Events              uint64 `json:"events"`
+	Suppressed          uint64 `json:"suppressed"`
+	OpenWindows         int    `json:"open_windows"`
+	TrackedKeys         int    `json:"tracked_keys"`
+	FeedEntries         int    `json:"feed_entries"`
 }
 
 // Serve answers GET /status on addr until ctx ends.

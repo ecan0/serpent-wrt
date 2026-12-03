@@ -5,6 +5,7 @@ package config
 import (
 	"log/slog"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -29,10 +30,16 @@ func TestShippedDefaultFileMatchesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := Default()
-	if c.Enabled != d.Enabled || c.Mode != d.Mode || c.LogLevel != d.LogLevel ||
-		c.WANZone != d.WANZone || len(c.Devices) != 0 || c.StatusListen != d.StatusListen || c.Sensor != d.Sensor {
-		t.Fatalf("shipped config %+v differs from defaults %+v", c, d)
+	if d := Default(); !reflect.DeepEqual(c, d) {
+		t.Fatalf("shipped config differs from defaults:\n got %+v\nwant %+v", c, d)
+	}
+	for _, f := range c.Feeds.Sources {
+		if f.Enabled {
+			t.Errorf("feed %s is on in the shipped config", f.Name)
+		}
+	}
+	if c.Sinks.Syslog.Enabled {
+		t.Error("syslog is on in the shipped config")
 	}
 }
 
@@ -43,36 +50,93 @@ config serpent 'main'
 	option log_level 'debug'
 	list device 'pppoe-wan'
 	list device 'wwan0'
+	option lan_zone ''
 	option status_listen '[::1]:9000'
+	option hostname 'gw'
 
 config sensor 'sensor'
 	option rate_per_source '10'
-	option burst_per_source '20'
-	option global_events_per_second '1000'
 	option repeat_window_seconds '30'
+	option feed_v4_max '1000'
+
+config detector 'ext_scan'
+	option distinct_ports '8'
+	option window_seconds '30'
+
+config detector 'brute_force'
+	option enabled '0'
+
+config policy 'policy'
+	option summary_window_seconds '60'
+	list suppress '198.51.100.10'
+	list suppress '203.0.113.0/24'
+
+config feeds 'feeds'
+	list allow '192.0.2.0/24'
+
+config feed 'feodo'
+	option enabled '1'
+
+config feed 'my_list'
+	option enabled '1'
+	option url 'https://lists.example.net/bad.txt'
+	option refresh_seconds '3600'
+
+config sink 'syslog'
+	option enabled '1'
+	option protocol 'tls'
+	option address 'siem.example.net:6514'
+	option lan_identifiers 'omit'
 `)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Enabled || c.LogLevel != slog.LevelDebug || len(c.Devices) != 2 || c.Devices[0] != "pppoe-wan" {
+	if c.Enabled || c.LogLevel != slog.LevelDebug || len(c.Devices) != 2 || c.LANZone != "" || c.Hostname != "gw" {
 		t.Fatalf("main %+v", c)
 	}
-	if c.Sensor.RatePerSource != 10 || c.Sensor.BurstPerSource != 20 ||
-		c.Sensor.GlobalPerSecond != 1000 || c.Sensor.RepeatWindow != 30*time.Second {
+	if c.Sensor.RatePerSource != 10 || c.Sensor.RepeatWindow != 30*time.Second || c.Sensor.FeedV4Max != 1000 {
 		t.Fatalf("sensor %+v", c.Sensor)
+	}
+	if c.Detectors.ExtScan.DistinctPorts != 8 || c.Detectors.ExtScan.Window != 30*time.Second || c.Detectors.BruteForce.Enabled {
+		t.Fatalf("detectors %+v", c.Detectors)
+	}
+	if c.Policy.SummaryWindow != time.Minute || len(c.Policy.Suppress) != 2 || c.Policy.Suppress[0].Bits() != 32 {
+		t.Fatalf("policy %+v", c.Policy)
+	}
+	enabled := map[string]bool{}
+	for _, f := range c.Feeds.Sources {
+		if f.Enabled {
+			enabled[f.Name] = true
+		}
+	}
+	if !enabled["feodo"] || !enabled["my_list"] || len(enabled) != 2 || len(c.Feeds.Allowlist) != 1 {
+		t.Fatalf("feeds %v allow %v", enabled, c.Feeds.Allowlist)
+	}
+	if s := c.Sinks.Syslog; !s.Enabled || s.Protocol != "tls" || s.LANIdentifiers != "omit" {
+		t.Fatalf("syslog %+v", s)
 	}
 }
 
 func TestInvalidValues(t *testing.T) {
 	for name, in := range map[string]string{
-		"mode":         "config serpent 'main'\n\toption mode 'block'",
-		"boolean":      "config serpent 'main'\n\toption enabled 'maybe'",
-		"level":        "config serpent 'main'\n\toption log_level 'loud'",
-		"public api":   "config serpent 'main'\n\toption status_listen '0.0.0.0:9737'",
-		"bad address":  "config serpent 'main'\n\toption status_listen 'localhost'",
-		"no wan":       "config serpent 'main'\n\toption wan_zone ''",
-		"zero rate":    "config sensor 'sensor'\n\toption rate_per_source '0'",
-		"not a number": "config sensor 'sensor'\n\toption burst_per_source 'many'",
+		"mode":           "config serpent 'main'\n\toption mode 'block'",
+		"boolean":        "config serpent 'main'\n\toption enabled 'maybe'",
+		"level":          "config serpent 'main'\n\toption log_level 'loud'",
+		"public api":     "config serpent 'main'\n\toption status_listen '0.0.0.0:9737'",
+		"bad address":    "config serpent 'main'\n\toption status_listen 'localhost'",
+		"no wan":         "config serpent 'main'\n\toption wan_zone ''",
+		"zero rate":      "config sensor 'sensor'\n\toption rate_per_source '0'",
+		"not a number":   "config sensor 'sensor'\n\toption burst_per_source 'many'",
+		"detector":       "config detector 'beacon'\n\toption enabled '1'",
+		"ext_scan ports": "config detector 'ext_scan'\n\toption distinct_ports '1'",
+		"suppress":       "config policy 'policy'\n\tlist suppress 'nope'",
+		"feed http":      "config feed 'x'\n\toption enabled '1'\n\toption url 'http://example.net/x'\n\toption refresh_seconds '3600'",
+		"feed refresh":   "config feed 'x'\n\toption enabled '1'\n\toption url 'https://example.net/x'\n\toption refresh_seconds '60'",
+		"feed no url":    "config feed 'x'\n\toption enabled '1'",
+		"syslog proto":   "config sink 'syslog'\n\toption enabled '1'\n\toption protocol 'smtp'\n\toption address 'h:514'",
+		"syslog address": "config sink 'syslog'\n\toption enabled '1'\n\toption address 'h'",
+		"syslog lan":     "config sink 'syslog'\n\toption enabled '1'\n\toption address 'h:514'\n\toption lan_identifiers 'show'",
+		"sink":           "config sink 'webhook'\n\toption enabled '1'",
 	} {
 		if _, err := parse(t, in); err == nil {
 			t.Errorf("%s: no error", name)

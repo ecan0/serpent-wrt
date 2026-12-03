@@ -9,13 +9,84 @@ config serpent 'main'
 	option wan_zone 'wan'
 	# Set devices to override the zone, for example:
 	# list device 'pppoe-wan'
+	# LAN devices report outbound traffic to feed entries. Set '' to turn off.
+	option lan_zone 'lan'
+	# list lan_device 'br-lan'
 	# Read-only status API. Loopback addresses only.
 	option status_listen '127.0.0.1:9737'
+	# observer.hostname in events. Empty means the system host name.
+	# option hostname 'router'
 
 config sensor 'sensor'
 	# Event limits in the kernel program.
 	option rate_per_source '50'
 	option burst_per_source '100'
 	option global_events_per_second '5000'
-	# A UDP (source, port) pair is reported once in this window.
+	# A UDP (source, port) pair, or a feed tuple, is reported once in this window.
 	option repeat_window_seconds '60'
+	# Capacity of the feed prefix tables.
+	option feed_v4_max '262144'
+	option feed_v6_max '65536'
+
+config detector 'ext_scan'
+	option enabled '1'
+	option distinct_ports '15'
+	option window_seconds '60'
+
+config detector 'brute_force'
+	option enabled '1'
+	option attempts '20'
+	option distinct_hosts '5'
+	option window_seconds '60'
+
+config detector 'feed_match'
+	option enabled '1'
+
+config policy 'policy'
+	# The first detection of a source makes an alert at once. Later detections
+	# in this window make one summary at its end.
+	option summary_window_seconds '300'
+	# Sources that never make an event, for example a monitoring service:
+	# list suppress '198.51.100.10'
+
+config feeds 'feeds'
+	option max_entries '65536'
+	option cache_dir '/tmp/serpent/feeds'
+	# Feed entries that overlap these prefixes are rejected:
+	# list allow '203.0.113.0/24'
+
+# Each feed is off. Read its terms of use, then set enabled '1'.
+config feed 'spamhaus_drop_v4'
+	option enabled '0'
+	# Spamhaus DROP. Credit Spamhaus. Fetch at most once per hour.
+
+config feed 'spamhaus_drop_v6'
+	option enabled '0'
+
+config feed 'feodo'
+	option enabled '0'
+	# abuse.ch Feodo Tracker botnet C2 list. CC0, abuse.ch fair use.
+
+config feed 'firehol_level1'
+	option enabled '0'
+	# FireHOL level1 aggregate. The terms of each source list apply.
+
+# Local event log, in RAM.
+config sink 'json'
+	option enabled '1'
+	option path '/tmp/serpent/events.json'
+	option max_bytes '1048576'
+
+# Optional syslog output to a SIEM. Off by default.
+config sink 'syslog'
+	option enabled '0'
+	# udp, tcp, or tls
+	option protocol 'udp'
+	# option address 'siem.example.net:514'
+	# option ca_file '/etc/ssl/certs/siem-ca.pem'
+	option facility 'local0'
+	# none, omit, or hash: hide LAN addresses before an event leaves the router.
+	option lan_identifiers 'hash'
+
+config sink 'heartbeat'
+	option interval_seconds '300'

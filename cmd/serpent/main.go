@@ -14,22 +14,23 @@ import (
 	"os/signal"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/ecan0/serpent-wrt/internal/bpf"
 	"github.com/ecan0/serpent-wrt/internal/config"
+	"github.com/ecan0/serpent-wrt/internal/daemon"
 	"github.com/ecan0/serpent-wrt/internal/doctor"
-	"github.com/ecan0/serpent-wrt/internal/netdev"
-	"github.com/ecan0/serpent-wrt/internal/sensor"
 	"github.com/ecan0/serpent-wrt/internal/status"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const firewallPath = "/etc/config/firewall"
+const (
+	firewallPath = "/etc/config/firewall"
+	// keyPath is the HMAC key for hashed LAN identifiers in off-router sinks.
+	keyPath = "/etc/serpent/lan.key"
+)
 
 type command struct {
 	run   func(args []string, stdout, stderr io.Writer) int
@@ -145,55 +146,23 @@ func runDaemon(args []string, _, stderr io.Writer) int {
 		return 0
 	}
 
-	objs, err := bpf.Load(cfg.Sensor)
+	d, err := daemon.New(cfg, daemon.Options{
+		Version: version, FirewallPath: firewallPath, KeyPath: keyPath, Log: log, Level: level,
+	})
 	if err != nil {
-		log.Error("load eBPF program", "err", err)
+		log.Error("start", "err", err)
 		return 1
 	}
-	defer objs.Close()
-
-	var cur atomic.Pointer[config.Config]
-	cur.Store(&cfg)
-	resolver := netdev.Resolver{FirewallPath: firewallPath, Ubus: netdev.ExecUbus}
-	resolve := func(ctx context.Context) ([]sensor.Target, error) {
-		c := cur.Load()
-		names := c.Devices
-		var err error
-		if len(names) == 0 {
-			names, err = resolver.ZoneDevices(ctx, c.WANZone)
-		}
-		targets := make([]sensor.Target, 0, len(names))
-		for _, n := range names {
-			targets = append(targets, sensor.Target{Name: n})
-		}
-		return targets, err
-	}
-	s := sensor.New(objs, resolve, log)
+	defer d.Close()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	go watchReload(ctx, *path, &cur, level, s, log)
-
-	started := time.Now()
-	go func() {
-		report := func() status.Report {
-			return status.Report{Version: version, Mode: cur.Load().Mode, Started: started, Health: s.Health()}
-		}
-		if err := status.Serve(ctx, cfg.StatusListen, report); err != nil {
-			log.Error("status API stopped", "err", err)
-			stop()
-		}
-	}()
-	go logSummary(ctx, s, log)
+	go watchReload(ctx, *path, d, log)
+	go logSummary(ctx, d, log)
 
 	log.Info("started", "version", version, "mode", cfg.Mode)
-	err = s.Run(ctx, func(o sensor.Observation) {
-		log.Debug("observation", "kind", o.Kind, "interface", o.Interface,
-			"source", o.Source, "source_port", o.SourcePort,
-			"destination", o.Destination, "destination_port", o.DestinationPort)
-	})
-	if err != nil {
-		log.Error("sensor", "err", err)
+	if err := d.Run(ctx); err != nil {
+		log.Error("stopped with an error", "err", err)
 		return 1
 	}
 	log.Info("stopped")
@@ -201,7 +170,7 @@ func runDaemon(args []string, _, stderr io.Writer) int {
 }
 
 // watchReload applies a new configuration on SIGHUP (procd reload).
-func watchReload(ctx context.Context, path string, cur *atomic.Pointer[config.Config], level *slog.LevelVar, s *sensor.Sensor, log *slog.Logger) {
+func watchReload(ctx context.Context, path string, d *daemon.Daemon, log *slog.Logger) {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
@@ -216,19 +185,15 @@ func watchReload(ctx context.Context, path string, cur *atomic.Pointer[config.Co
 			log.Error("reload: keeping the current configuration", "err", err)
 			continue
 		}
-		prev := cur.Load()
-		if next.Sensor != prev.Sensor || next.StatusListen != prev.StatusListen || next.Enabled != prev.Enabled {
-			log.Warn("reload: restart the service to apply enabled, status_listen, or sensor changes")
+		if !d.Apply(next) {
+			log.Warn("reload: devices and log level applied; restart the service to apply the other changes")
 		}
-		level.Set(next.LogLevel)
-		cur.Store(&next)
-		s.Reload()
 		log.Info("reloaded")
 	}
 }
 
 // logSummary logs the counters once a minute.
-func logSummary(ctx context.Context, s *sensor.Sensor, log *slog.Logger) {
+func logSummary(ctx context.Context, d *daemon.Daemon, log *slog.Logger) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
@@ -237,16 +202,17 @@ func logSummary(ctx context.Context, s *sensor.Sensor, log *slog.Logger) {
 			return
 		case <-t.C:
 		}
-		h := s.Health()
+		r := d.Report()
 		attached := 0
-		for _, d := range h.Devices {
-			if d.Attached {
+		for _, dev := range r.Devices {
+			if dev.Attached {
 				attached++
 			}
 		}
-		c := h.Counters
-		log.Info("summary", "devices_attached", attached, "packets", c.Packets, "events", c.Events,
-			"rate_limited", c.RateLimited, "global_capped", c.GlobalCapped, "ringbuf_drops", c.RingbufDrops,
-			"idle_reason", h.IdleReason)
+		c, p := r.Counters, r.Pipeline
+		log.Info("summary", "devices_attached", attached, "packets", c.Packets, "kernel_events", c.Events,
+			"feed_hits", c.FeedHits, "rate_limited", c.RateLimited, "ringbuf_drops", c.RingbufDrops,
+			"detections", p.Detections, "events", p.Events, "observations_dropped", p.ObservationsDropped,
+			"feed_entries", p.FeedEntries, "cgnat", r.CGNAT, "idle_reason", r.IdleReason)
 	}
 }

@@ -17,6 +17,12 @@ linters:
         - (io.Closer).Close
         - (*os.File).Close
         - (net.Listener).Close
+        - (net.Conn).Close
+        - (net.PacketConn).Close
+        - (net.Conn).SetReadDeadline
+        - (net.PacketConn).SetReadDeadline
+        - (github.com/ecan0/serpent-wrt/internal/sink.Multi).Close
+        - (*github.com/ecan0/serpent-wrt/internal/sink.Syslog).Close
         - golang.org/x/sys/unix.Close
         - (*github.com/cilium/ebpf.Program).Close
         - (*github.com/cilium/ebpf/ringbuf.Reader).Close

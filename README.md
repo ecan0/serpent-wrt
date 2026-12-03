@@ -28,6 +28,32 @@ Do not install v0.x and serpent on the same router.
 
 - OpenWrt 25.12 or later, kernel 6.6 or later with TCX.
 - aarch64 or x86_64 for packages.
+- `ca-bundle` for threat feeds over HTTPS.
+
+## Detections and outputs
+
+All settings are in `/etc/config/serpent`.
+
+| Rule | Default trigger | Severity |
+| --- | --- | --- |
+| `ext_scan` | 15 destination ports from one source to one address in 60 s | 3 |
+| `brute_force` | 20 attempts to one port, or one port on 5 addresses, in 60 s | 5 |
+| `feed_match` | Traffic from a feed entry (inbound) or from the LAN to a feed entry (outbound) | 4 / 7 |
+
+- The first detection of a source makes an alert at once. Later detections
+  in the summary window (5 min) make one summary event.
+- Events use ECS field names. They go to `/tmp/serpent/events.json` (in RAM,
+  rotated at 1 MiB). Syslog (udp, tcp, or tls) is optional. See
+  [contrib/siem](contrib/siem/README.md) for Wazuh examples.
+- Before an event goes to syslog, LAN addresses are hashed by default
+  (`lan_identifiers`: `none`, `omit`, or `hash`). The hash key is in
+  `/etc/serpent/lan.key`.
+- The threat feeds (Spamhaus DROP, abuse.ch Feodo Tracker, FireHOL level1)
+  are off. Read the terms of each feed before you turn it on. Feeds are kept
+  in `/tmp/serpent/feeds` and are fetched only after the clock is set.
+- If the WAN address is in 100.64.0.0/10 (carrier-grade NAT), scans from the
+  internet cannot reach the router. `serpent doctor` and `serpent status`
+  show this. Outbound feed matches still work.
 
 ## Build
 
@@ -43,7 +69,8 @@ needs no clang.
 | `make generate` | Rebuild the eBPF object from `bpf/` (needs clang, llvm-strip, and libbpf headers) |
 
 On the router, `serpent doctor` checks the kernel, bpffs, BPF, TCX, the
-configuration, and the WAN devices. `serpent status` shows the running daemon.
+configuration, the WAN devices, and carrier-grade NAT. `serpent status` shows
+the running daemon, the feeds, and the sinks.
 
 ## License
 

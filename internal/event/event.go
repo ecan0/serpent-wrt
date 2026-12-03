@@ -75,7 +75,7 @@ type Threat struct {
 
 // Indicator is the feed entry that matched.
 type Indicator struct {
-	IP       netip.Addr `json:"ip"`
+	IP       netip.Addr `json:"ip,omitzero"`
 	Provider string     `json:"provider"` // feed name
 }
 

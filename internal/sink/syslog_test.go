@@ -287,7 +287,7 @@ func TestSyslogTLSRejectsUnknownCA(t *testing.T) {
 			if err != nil {
 				return
 			}
-			c.(*tls.Conn).Handshake()
+			_ = c.(*tls.Conn).Handshake()
 			c.Close()
 		}
 	}()
