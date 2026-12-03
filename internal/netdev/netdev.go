@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,4 +137,46 @@ func IsL3(base, name string) (bool, error) {
 		return false, fmt.Errorf("device %s type: %w", name, err)
 	}
 	return t != arphrdEther && t != arphrdLoopback, nil
+}
+
+// cgnat is the shared address space of RFC 6598 (carrier-grade NAT).
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// IsCGNAT reports whether a is in 100.64.0.0/10. A WAN address in this range
+// means the ISP uses carrier-grade NAT: scans from the internet cannot reach
+// the router, so few or no inbound detections are normal.
+func IsCGNAT(a netip.Addr) bool { return cgnat.Contains(a.Unmap()) }
+
+// DeviceAddrs returns the IP addresses of a device.
+func DeviceAddrs(name string) ([]netip.Addr, error) {
+	ifc, err := net.InterfaceByName(name)
+	if err != nil {
+		return nil, err
+	}
+	addrs, err := ifc.Addrs()
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Addr
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			out = append(out, p.Addr())
+		}
+	}
+	return out, nil
+}
+
+// LocalAddrs returns the addresses of all devices on this host.
+func LocalAddrs() ([]netip.Addr, error) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Addr
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			out = append(out, p.Addr())
+		}
+	}
+	return out, nil
 }

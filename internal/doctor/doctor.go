@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -44,6 +45,7 @@ type Env struct {
 	LoadConfig    func() (config.Config, error)
 	ZoneDevices   func(ctx context.Context, zone string) ([]string, error)
 	DeviceInfo    func(name string) (ifindex int, l3 bool, err error)
+	DeviceAddrs   func(name string) ([]netip.Addr, error)
 	FetchStatus   func(ctx context.Context, addr string) (status.Report, error)
 }
 
@@ -64,7 +66,7 @@ func Run(ctx context.Context, env Env) []Result {
 	}
 	out = append(out, Result{"config", OK, "configuration is valid"})
 	devs, res := devices(ctx, env, cfg)
-	out = append(out, res)
+	out = append(out, res, cgnat(env, devs))
 	return append(out, daemon(ctx, env, cfg, devs))
 }
 
@@ -169,6 +171,28 @@ func devices(ctx context.Context, env Env, cfg config.Config) ([]string, Result)
 	return names, Result{"devices", OK, detail}
 }
 
+// cgnat warns when a WAN device has a carrier-grade NAT address: then scans
+// from the internet cannot reach the router and inbound detections are rare.
+func cgnat(env Env, devs []string) Result {
+	var found []string
+	for _, n := range devs {
+		addrs, err := env.DeviceAddrs(n)
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if netdev.IsCGNAT(a) {
+				found = append(found, n+" "+a.String())
+			}
+		}
+	}
+	if len(found) > 0 {
+		return Result{"cgnat", Warn, "carrier-grade NAT address on WAN (" + strings.Join(found, ", ") +
+			"): inbound internet scans cannot reach this router; outbound feed matches still work"}
+	}
+	return Result{"cgnat", OK, "no carrier-grade NAT address on WAN"}
+}
+
 func daemon(ctx context.Context, env Env, cfg config.Config, want []string) Result {
 	r, err := env.FetchStatus(ctx, cfg.StatusListen)
 	if err != nil {
@@ -239,6 +263,7 @@ func System(cfgPath, firewallPath string) Env {
 		},
 		LoadConfig:  func() (config.Config, error) { return config.Load(cfgPath) },
 		ZoneDevices: resolver.ZoneDevices,
+		DeviceAddrs: netdev.DeviceAddrs,
 		DeviceInfo: func(name string) (int, bool, error) {
 			ifc, err := net.InterfaceByName(name)
 			if err != nil {

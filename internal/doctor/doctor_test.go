@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -35,6 +36,7 @@ func healthy() Env {
 			}
 			return 0, false, errors.New("no such device")
 		},
+		DeviceAddrs: func(string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("192.0.2.7")}, nil },
 		FetchStatus: func(context.Context, string) (status.Report, error) {
 			return status.Report{Version: "v0.1.0", Health: sensor.Health{Devices: []sensor.DeviceState{
 				{Name: "eth1", Attached: true}, {Name: "pppoe-wan", Attached: true},
@@ -123,5 +125,19 @@ func TestDaemonStates(t *testing.T) {
 	}
 	if r := byName(Run(context.Background(), env))["daemon"]; r.Status != Warn || !strings.Contains(r.Detail, "not attached: pppoe-wan") {
 		t.Errorf("partial: %+v", r)
+	}
+}
+
+func TestCGNATWarns(t *testing.T) {
+	env := healthy()
+	env.DeviceAddrs = func(name string) ([]netip.Addr, error) {
+		if name == "pppoe-wan" {
+			return []netip.Addr{netip.MustParseAddr("100.72.1.9")}, nil
+		}
+		return nil, nil
+	}
+	r := byName(Run(context.Background(), env))["cgnat"]
+	if r.Status != Warn || !strings.Contains(r.Detail, "pppoe-wan 100.72.1.9") {
+		t.Fatalf("cgnat %+v", r)
 	}
 }

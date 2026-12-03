@@ -5,6 +5,7 @@ package netdev
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -103,4 +104,29 @@ func TestIsL3(t *testing.T) {
 	if _, err := IsL3(base, "missing"); err == nil {
 		t.Error("missing device: want an error")
 	}
+}
+
+func TestIsCGNAT(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"100.64.0.1": true, "100.100.39.105": true, "100.127.255.254": true,
+		"100.128.0.1": false, "100.63.255.255": false, "192.0.2.1": false,
+		"::ffff:100.64.0.1": true, "2001:db8::1": false,
+	} {
+		if got := IsCGNAT(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("%s: %v, want %v", addr, got, want)
+		}
+	}
+}
+
+func TestLocalAddrsHasLoopback(t *testing.T) {
+	addrs, err := LocalAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range addrs {
+		if a.IsLoopback() {
+			return
+		}
+	}
+	t.Fatalf("no loopback address in %v", addrs)
 }
