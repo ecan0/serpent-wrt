@@ -5,6 +5,7 @@ package bpf
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/cilium/ebpf"
@@ -17,10 +18,23 @@ type Event = serpentEvent
 const (
 	KindTCPSyn uint8 = 1
 	KindUDPNew uint8 = 2
+	KindFeed   uint8 = 3
+)
+
+// Directions (enum direction).
+const (
+	DirInbound  uint8 = 0
+	DirOutbound uint8 = 1
 )
 
 // Interface flags (enum iface_flag).
-const flagL3 uint32 = 1
+const (
+	flagL3  uint32 = 1
+	flagLAN uint32 = 2
+)
+
+// MaxFeeds is the number of feeds that fit in the feed bit mask.
+const MaxFeeds = 32
 
 // Counter indexes (enum counter).
 const (
@@ -34,6 +48,7 @@ const (
 	CounterRingbufDrops
 	CounterRateLimited
 	CounterGlobalCapped
+	CounterFeedHits
 	counterMax
 )
 
@@ -49,6 +64,7 @@ type Counters struct {
 	RingbufDrops uint64 `json:"ringbuf_drops"`
 	RateLimited  uint64 `json:"rate_limited"`
 	GlobalCapped uint64 `json:"global_capped"`
+	FeedHits     uint64 `json:"feed_hits"`
 }
 
 // Params are the load-time settings of the program.
@@ -56,22 +72,33 @@ type Params struct {
 	RatePerSource   uint64        // events per second for each source
 	BurstPerSource  uint64        // bucket size for each source
 	GlobalPerSecond uint64        // events per second for each CPU
-	UDPWindow       time.Duration // a UDP (source, port) tuple is reported once per window
+	RepeatWindow    time.Duration // a UDP tuple or a feed tuple is reported once per window
+	FeedV4Max       uint32        // capacity of the IPv4 feed trie
+	FeedV6Max       uint32        // capacity of the IPv6 feed trie
 }
 
 // DefaultParams returns the defaults of the UCI configuration.
 func DefaultParams() Params {
-	return Params{RatePerSource: 50, BurstPerSource: 100, GlobalPerSecond: 5000, UDPWindow: time.Minute}
+	return Params{
+		RatePerSource:   50,
+		BurstPerSource:  100,
+		GlobalPerSecond: 5000,
+		RepeatWindow:    time.Minute,
+		FeedV4Max:       262144,
+		FeedV6Max:       65536,
+	}
 }
 
 // Objects is the loaded program and its maps.
 type Objects struct {
 	objs serpentObjects
+	feed map[netip.Prefix]uint32 // copy of the feed tries, to compute changes
 }
 
 // Load verifies and loads the program with p.
 func Load(p Params) (*Objects, error) {
-	if p.RatePerSource == 0 || p.BurstPerSource == 0 || p.GlobalPerSecond == 0 || p.UDPWindow <= 0 {
+	if p.RatePerSource == 0 || p.BurstPerSource == 0 || p.GlobalPerSecond == 0 || p.RepeatWindow <= 0 ||
+		p.FeedV4Max == 0 || p.FeedV6Max == 0 {
 		return nil, errors.New("bpf: all params must be positive")
 	}
 	spec, err := loadSerpent()
@@ -82,14 +109,16 @@ func Load(p Params) (*Objects, error) {
 		"rate_per_src":   p.RatePerSource,
 		"burst_per_src":  p.BurstPerSource,
 		"global_per_sec": p.GlobalPerSecond,
-		"udp_window_ns":  uint64(p.UDPWindow.Nanoseconds()),
+		"seen_window_ns": uint64(p.RepeatWindow.Nanoseconds()),
 	}
 	for name, v := range vars {
 		if err := spec.Variables[name].Set(v); err != nil {
 			return nil, fmt.Errorf("bpf: set %s: %w", name, err)
 		}
 	}
-	o := &Objects{}
+	spec.Maps["feed_v4"].MaxEntries = p.FeedV4Max
+	spec.Maps["feed_v6"].MaxEntries = p.FeedV6Max
+	o := &Objects{feed: map[netip.Prefix]uint32{}}
 	if err := spec.LoadAndAssign(&o.objs, nil); err != nil {
 		var ve *ebpf.VerifierError
 		if errors.As(err, &ve) {
@@ -106,11 +135,15 @@ func (o *Objects) Program() *ebpf.Program { return o.objs.SerpentIngress }
 // Events returns the ring buffer map.
 func (o *Objects) Events() *ebpf.Map { return o.objs.Events }
 
-// SetInterface records whether ifindex has no Ethernet header (l3).
-func (o *Objects) SetInterface(ifindex uint32, l3 bool) error {
+// SetInterface records the device type of ifindex: l3 when it has no
+// Ethernet header, lan when it is a LAN device (outbound feed matches only).
+func (o *Objects) SetInterface(ifindex uint32, l3, lan bool) error {
 	var flags uint32
 	if l3 {
-		flags = flagL3
+		flags |= flagL3
+	}
+	if lan {
+		flags |= flagLAN
 	}
 	return o.objs.IfaceCfg.Put(ifindex, flags)
 }
@@ -122,6 +155,55 @@ func (o *Objects) RemoveInterface(ifindex uint32) error {
 		return nil
 	}
 	return err
+}
+
+// SyncFeeds makes the feed tries hold exactly want (prefix -> feed bit mask).
+// It adds and changes entries first and removes old entries last, so a
+// prefix that stays in a feed is never missing during the update.
+func (o *Objects) SyncFeeds(want map[netip.Prefix]uint32) (added, removed int, err error) {
+	for p, mask := range want {
+		if cur, ok := o.feed[p]; ok && cur == mask {
+			continue
+		}
+		if err := o.putPrefix(p, mask); err != nil {
+			return added, removed, fmt.Errorf("bpf: feed %s: %w", p, err)
+		}
+		o.feed[p] = mask
+		added++
+	}
+	for p := range o.feed {
+		if _, ok := want[p]; ok {
+			continue
+		}
+		if err := o.deletePrefix(p); err != nil && !errors.Is(err, ebpf.ErrKeyNotExist) {
+			return added, removed, fmt.Errorf("bpf: feed %s: %w", p, err)
+		}
+		delete(o.feed, p)
+		removed++
+	}
+	return added, removed, nil
+}
+
+func (o *Objects) putPrefix(p netip.Prefix, mask uint32) error {
+	if p.Addr().Is4() {
+		return o.objs.FeedV4.Put(v4Key(p), mask)
+	}
+	return o.objs.FeedV6.Put(v6Key(p), mask)
+}
+
+func (o *Objects) deletePrefix(p netip.Prefix) error {
+	if p.Addr().Is4() {
+		return o.objs.FeedV4.Delete(v4Key(p))
+	}
+	return o.objs.FeedV6.Delete(v6Key(p))
+}
+
+func v4Key(p netip.Prefix) serpentLpmV4Key {
+	return serpentLpmV4Key{Prefixlen: uint32(p.Bits()), Addr: p.Masked().Addr().As4()}
+}
+
+func v6Key(p netip.Prefix) serpentLpmV6Key {
+	return serpentLpmV6Key{Prefixlen: uint32(p.Bits()), Addr: p.Masked().Addr().As16()}
 }
 
 // Counters reads and sums the per-CPU counters.
@@ -147,6 +229,7 @@ func (o *Objects) Counters() (Counters, error) {
 		RingbufDrops: sums[CounterRingbufDrops],
 		RateLimited:  sums[CounterRateLimited],
 		GlobalCapped: sums[CounterGlobalCapped],
+		FeedHits:     sums[CounterFeedHits],
 	}, nil
 }
 

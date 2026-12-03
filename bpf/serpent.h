@@ -9,11 +9,19 @@
 enum event_kind {
 	EVENT_TCP_SYN = 1,   /* TCP SYN without ACK: a new connection attempt */
 	EVENT_UDP_NEW = 2,   /* first UDP packet of a (source, port) tuple in the window */
+	EVENT_FEED = 3,      /* other packet to or from a feed entry, once per tuple and window */
+};
+
+/* event.direction */
+enum direction {
+	DIR_INBOUND = 0,     /* received on a WAN device */
+	DIR_OUTBOUND = 1,    /* received on a LAN device, going out */
 };
 
 /* iface_cfg value flags */
 enum iface_flag {
 	IFACE_L3 = 1,        /* device has no Ethernet header (raw IP, WireGuard, tun) */
+	IFACE_LAN = 2,       /* LAN device: only destination feed matches are reported */
 };
 
 /* counters index */
@@ -28,6 +36,7 @@ enum counter {
 	CTR_RINGBUF_DROPS,   /* ring buffer full */
 	CTR_RATE_LIMITED,    /* dropped by the per-source rate limit */
 	CTR_GLOBAL_CAPPED,   /* dropped by the global event cap */
+	CTR_FEED_HITS,       /* packets whose source (WAN) or destination (LAN) is in a feed */
 	CTR_MAX,
 };
 
@@ -42,6 +51,19 @@ struct event {
 	__u16 dport;
 	__u8 saddr[16];      /* IPv4 in the first 4 bytes */
 	__u8 daddr[16];
+	__u32 feed_mask;     /* bit n set: the feed address is in feed n */
+	__u8 direction;      /* enum direction */
+	__u8 pad[3];
+};
+
+struct lpm_v4_key {
+	__u32 prefixlen;
+	__u8 addr[4];
+};
+
+struct lpm_v6_key {
+	__u32 prefixlen;
+	__u8 addr[16];
 };
 
 struct src_key {

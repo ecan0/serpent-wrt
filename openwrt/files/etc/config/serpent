@@ -18,4 +18,4 @@ config sensor 'sensor'
 	option burst_per_source '100'
 	option global_events_per_second '5000'
 	# A UDP (source, port) pair is reported once in this window.
-	option udp_window_seconds '60'
+	option repeat_window_seconds '60'

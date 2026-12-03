@@ -49,7 +49,7 @@ config sensor 'sensor'
 	option rate_per_source '10'
 	option burst_per_source '20'
 	option global_events_per_second '1000'
-	option udp_window_seconds '30'
+	option repeat_window_seconds '30'
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ config sensor 'sensor'
 		t.Fatalf("main %+v", c)
 	}
 	if c.Sensor.RatePerSource != 10 || c.Sensor.BurstPerSource != 20 ||
-		c.Sensor.GlobalPerSecond != 1000 || c.Sensor.UDPWindow != 30*time.Second {
+		c.Sensor.GlobalPerSecond != 1000 || c.Sensor.RepeatWindow != 30*time.Second {
 		t.Fatalf("sensor %+v", c.Sensor)
 	}
 }

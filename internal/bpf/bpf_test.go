@@ -271,3 +271,79 @@ func TestNonIPAndTruncated(t *testing.T) {
 		t.Fatalf("counters %+v", c)
 	}
 }
+
+func icmpEcho() []byte { return []byte{8, 0, 0, 0, 0, 1, 0, 1} }
+
+func syncFeeds(t *testing.T, o *Objects, want map[string]uint32) {
+	t.Helper()
+	m := map[netip.Prefix]uint32{}
+	for p, mask := range want {
+		m[netip.MustParsePrefix(p)] = mask
+	}
+	if _, _, err := o.SyncFeeds(m); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFeedInbound(t *testing.T) {
+	o, rd := load(t, DefaultParams())
+	syncFeeds(t, o, map[string]uint32{"198.51.100.0/24": 1 << 2, "2001:db8:bad::/48": 1})
+
+	run(t, o, cat(eth(0x0800), ipv4(6, "198.51.100.7", "192.0.2.1", 0), tcp(40000, 22, syn)))
+	for range 3 { // reported once per window
+		run(t, o, cat(eth(0x0800), ipv4(1, "198.51.100.8", "192.0.2.1", 0), icmpEcho()))
+	}
+	run(t, o, cat(eth(0x0800), ipv4(1, "203.0.113.9", "192.0.2.1", 0), icmpEcho())) // not listed
+	run(t, o, cat(eth(0x86dd), ipv6(6, "2001:db8:bad::7", "2001:db8::1"), tcp(1, 443, ack)))
+
+	evs := drain(t, rd)
+	if len(evs) != 3 {
+		t.Fatalf("got %d events, want 3: %+v", len(evs), evs)
+	}
+	if evs[0].Kind != KindTCPSyn || evs[0].FeedMask != 1<<2 || evs[0].Direction != DirInbound {
+		t.Fatalf("SYN from feed source: %+v", evs[0])
+	}
+	if evs[1].Kind != KindFeed || evs[1].FeedMask != 1<<2 || evs[1].Proto != 1 {
+		t.Fatalf("ICMP from feed source: %+v", evs[1])
+	}
+	if evs[2].Kind != KindFeed || evs[2].Family != 6 || evs[2].FeedMask != 1 {
+		t.Fatalf("IPv6 ACK from feed source: %+v", evs[2])
+	}
+	if c := counters(t, o); c.FeedHits != 5 {
+		t.Fatalf("feed hits %d, want 5", c.FeedHits)
+	}
+}
+
+func TestFeedOutboundOnLAN(t *testing.T) {
+	o, rd := load(t, DefaultParams())
+	syncFeeds(t, o, map[string]uint32{"203.0.113.0/24": 1 << 5})
+	// BPF_PROG_TEST_RUN runs the program on the loopback device.
+	if err := o.SetInterface(1, false, true); err != nil {
+		t.Fatal(err)
+	}
+	run(t, o, cat(eth(0x0800), ipv4(6, "192.168.1.10", "203.0.113.5", 0), tcp(50000, 443, syn)))
+	run(t, o, cat(eth(0x0800), ipv4(6, "192.168.1.10", "203.0.113.5", 0), tcp(50000, 443, ack)))  // same tuple
+	run(t, o, cat(eth(0x0800), ipv4(6, "192.168.1.10", "198.51.100.5", 0), tcp(50001, 443, syn))) // not listed
+
+	evs := drain(t, rd)
+	if len(evs) != 1 {
+		t.Fatalf("got %d events, want 1: %+v", len(evs), evs)
+	}
+	ev := evs[0]
+	if ev.Kind != KindFeed || ev.Direction != DirOutbound || ev.FeedMask != 1<<5 || ev.Dport != 443 {
+		t.Fatalf("event %+v", ev)
+	}
+}
+
+func TestSyncFeedsChanges(t *testing.T) {
+	o, rd := load(t, DefaultParams())
+	syncFeeds(t, o, map[string]uint32{"198.51.100.0/24": 1, "203.0.113.0/24": 1})
+	syncFeeds(t, o, map[string]uint32{"203.0.113.0/24": 3})
+
+	run(t, o, cat(eth(0x0800), ipv4(1, "198.51.100.7", "192.0.2.1", 0), icmpEcho())) // removed
+	run(t, o, cat(eth(0x0800), ipv4(1, "203.0.113.7", "192.0.2.1", 0), icmpEcho()))  // mask changed
+	evs := drain(t, rd)
+	if len(evs) != 1 || evs[0].FeedMask != 3 {
+		t.Fatalf("events %+v", evs)
+	}
+}

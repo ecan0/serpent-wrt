@@ -86,8 +86,8 @@ func (c *Config) sensor(s uci.Section) error {
 	p.RatePerSource = parseUint(s.Option("rate_per_source", ""), p.RatePerSource, &errs, "rate_per_source")
 	p.BurstPerSource = parseUint(s.Option("burst_per_source", ""), p.BurstPerSource, &errs, "burst_per_source")
 	p.GlobalPerSecond = parseUint(s.Option("global_events_per_second", ""), p.GlobalPerSecond, &errs, "global_events_per_second")
-	secs := parseUint(s.Option("udp_window_seconds", ""), uint64(p.UDPWindow/time.Second), &errs, "udp_window_seconds")
-	p.UDPWindow = time.Duration(secs) * time.Second
+	secs := parseUint(s.Option("repeat_window_seconds", ""), uint64(p.RepeatWindow/time.Second), &errs, "repeat_window_seconds")
+	p.RepeatWindow = time.Duration(secs) * time.Second
 	return errors.Join(errs...)
 }
 
@@ -106,7 +106,7 @@ func (c *Config) validate() error {
 		errs = append(errs, fmt.Errorf("status_listen %s: must be a loopback address", c.StatusListen))
 	}
 	p := c.Sensor
-	if p.RatePerSource == 0 || p.BurstPerSource == 0 || p.GlobalPerSecond == 0 || p.UDPWindow <= 0 {
+	if p.RatePerSource == 0 || p.BurstPerSource == 0 || p.GlobalPerSecond == 0 || p.RepeatWindow <= 0 {
 		errs = append(errs, errors.New("sensor values must be greater than 0"))
 	}
 	return errors.Join(errs...)

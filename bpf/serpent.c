@@ -3,10 +3,19 @@
 // serpent TCX ingress sensor.
 //
 // The program never drops or changes a packet: it always returns TCX_NEXT.
-// It reports new inbound connection attempts to userspace through a ring
+//
+// On a WAN device it reports new inbound attempts to userspace through a ring
 // buffer: each TCP SYN (without ACK), and the first UDP packet of a
-// (source, port) tuple in a time window. A rate limit for each source and a
-// global cap bound the event rate. Per-CPU counters record everything else.
+// (source, port) tuple in a time window. It also looks up the source address
+// in the feed tries. Any packet from a feed entry is reported, once for each
+// (source, protocol, port) tuple in the window.
+//
+// On a LAN device it only looks up the destination address in the feed tries
+// and reports outbound packets to feed entries, once for each tuple in the
+// window.
+//
+// A rate limit for each source and a global cap bound the event rate. Per-CPU
+// counters record everything else.
 //
 // The program reads no kernel structures, so it needs no BTF and no CO-RE.
 // Headers are read with bpf_skb_load_bytes, which also works for packets
@@ -37,7 +46,7 @@
 const volatile __u64 rate_per_src = 50;        /* events per second per source */
 const volatile __u64 burst_per_src = 100;      /* bucket size per source */
 const volatile __u64 global_per_sec = 5000;    /* events per second per CPU */
-const volatile __u64 udp_window_ns = 60ULL * NSEC_PER_SEC;
+const volatile __u64 seen_window_ns = 60ULL * NSEC_PER_SEC;
 
 /* Keeps struct event in BTF so bpf2go can generate the Go type. */
 const struct event *unused_event __attribute__((unused));
@@ -62,6 +71,23 @@ struct {
 	__type(value, __u32);
 } iface_cfg SEC(".maps");
 
+/* Feed prefixes -> bit mask of feeds. The loader sets max_entries. */
+struct {
+	__uint(type, BPF_MAP_TYPE_LPM_TRIE);
+	__uint(max_entries, 262144);
+	__uint(map_flags, BPF_F_NO_PREALLOC);
+	__type(key, struct lpm_v4_key);
+	__type(value, __u32);
+} feed_v4 SEC(".maps");
+
+struct {
+	__uint(type, BPF_MAP_TYPE_LPM_TRIE);
+	__uint(max_entries, 65536);
+	__uint(map_flags, BPF_F_NO_PREALLOC);
+	__type(key, struct lpm_v6_key);
+	__type(value, __u32);
+} feed_v6 SEC(".maps");
+
 struct {
 	__uint(type, BPF_MAP_TYPE_LRU_HASH);
 	__uint(max_entries, 16384);
@@ -69,12 +95,13 @@ struct {
 	__type(value, struct rate_state);
 } src_rate SEC(".maps");
 
+/* (address, protocol, port) -> last report time, for "once per window". */
 struct {
 	__uint(type, BPF_MAP_TYPE_LRU_HASH);
 	__uint(max_entries, 65536);
 	__type(key, struct tuple_key);
 	__type(value, __u64);
-} udp_seen SEC(".maps");
+} seen SEC(".maps");
 
 struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
@@ -156,22 +183,41 @@ static __always_inline int global_allowed(__u64 now)
 	return 1;
 }
 
-/* Returns 1 for the first packet of a UDP (source, port) tuple in the window. */
-static __always_inline int udp_is_new(struct event *ev, __u64 now)
+/* Returns 1 the first time a (address, protocol, port) tuple is seen in the window. */
+static __always_inline int seen_is_new(__u8 family, __u8 proto, __u16 port, const __u8 *addr, __u64 now)
 {
 	struct tuple_key key = {
-		.family = ev->family,
-		.proto = IPPROTO_UDP,
-		.dport = ev->dport,
+		.family = family,
+		.proto = proto,
+		.dport = port,
 	};
 	__u64 *last;
 
-	__builtin_memcpy(key.addr, ev->saddr, sizeof(key.addr));
-	last = bpf_map_lookup_elem(&udp_seen, &key);
-	if (last && now - *last < udp_window_ns)
+	__builtin_memcpy(key.addr, addr, sizeof(key.addr));
+	last = bpf_map_lookup_elem(&seen, &key);
+	if (last && now - *last < seen_window_ns)
 		return 0;
-	bpf_map_update_elem(&udp_seen, &key, &now, BPF_ANY);
+	bpf_map_update_elem(&seen, &key, &now, BPF_ANY);
 	return 1;
+}
+
+/* Returns the feed mask for addr, or 0. */
+static __always_inline __u32 feed_lookup(__u8 family, const __u8 *addr)
+{
+	__u32 *mask;
+
+	if (family == 4) {
+		struct lpm_v4_key k = { .prefixlen = 32 };
+
+		__builtin_memcpy(k.addr, addr, 4);
+		mask = bpf_map_lookup_elem(&feed_v4, &k);
+	} else {
+		struct lpm_v6_key k = { .prefixlen = 128 };
+
+		__builtin_memcpy(k.addr, addr, 16);
+		mask = bpf_map_lookup_elem(&feed_v6, &k);
+	}
+	return mask ? *mask : 0;
 }
 
 SEC("tcx/ingress")
@@ -180,6 +226,7 @@ int serpent_ingress(struct __sk_buff *skb)
 	struct event ev = {};
 	__u32 ifindex = skb->ifindex;
 	__u32 *iflags;
+	__u32 flags = 0;
 	__u32 off = 0;
 	__be16 proto;
 	__u8 l4;
@@ -187,7 +234,9 @@ int serpent_ingress(struct __sk_buff *skb)
 	bump(CTR_PACKETS);
 
 	iflags = bpf_map_lookup_elem(&iface_cfg, &ifindex);
-	if (iflags && (*iflags & IFACE_L3)) {
+	if (iflags)
+		flags = *iflags;
+	if (flags & IFACE_L3) {
 		proto = skb->protocol;
 	} else {
 		struct ethhdr eth;
@@ -279,8 +328,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		return TCX_NEXT;
 	}
 
-	__u64 now = bpf_ktime_get_ns();
-
+	/* Ports and TCP flags. ICMP and other protocols keep port 0. */
 	if (l4 == IPPROTO_TCP) {
 		__u8 hdr[14];
 
@@ -289,9 +337,6 @@ int serpent_ingress(struct __sk_buff *skb)
 			bump(CTR_PARSE_ERRORS);
 			return TCX_NEXT;
 		}
-		if (!(hdr[13] & TCP_FLAG_SYN) || (hdr[13] & TCP_FLAG_ACK))
-			return TCX_NEXT;
-		ev.kind = EVENT_TCP_SYN;
 		ev.tcp_flags = hdr[13];
 		ev.sport = (hdr[0] << 8) | hdr[1];
 		ev.dport = (hdr[2] << 8) | hdr[3];
@@ -304,13 +349,32 @@ int serpent_ingress(struct __sk_buff *skb)
 		}
 		ev.sport = (ports[0] << 8) | ports[1];
 		ev.dport = (ports[2] << 8) | ports[3];
-		if (!udp_is_new(&ev, now))
+	}
+	ev.proto = l4;
+
+	__u64 now = bpf_ktime_get_ns();
+	int lan = flags & IFACE_LAN;
+	const __u8 *feed_addr = lan ? ev.daddr : ev.saddr;
+
+	ev.feed_mask = feed_lookup(ev.family, feed_addr);
+	if (ev.feed_mask)
+		bump(CTR_FEED_HITS);
+
+	if (lan) {
+		ev.direction = DIR_OUTBOUND;
+		if (!ev.feed_mask || !seen_is_new(ev.family, l4, ev.dport, ev.daddr, now))
 			return TCX_NEXT;
+		ev.kind = EVENT_FEED;
+	} else if (l4 == IPPROTO_TCP && (ev.tcp_flags & TCP_FLAG_SYN) && !(ev.tcp_flags & TCP_FLAG_ACK)) {
+		ev.kind = EVENT_TCP_SYN;
+	} else if (l4 == IPPROTO_UDP && seen_is_new(ev.family, l4, ev.dport, ev.saddr, now)) {
 		ev.kind = EVENT_UDP_NEW;
+	} else if (ev.feed_mask && l4 != IPPROTO_UDP && seen_is_new(ev.family, l4, ev.dport, ev.saddr, now)) {
+		/* UDP from a feed entry is already reported as EVENT_UDP_NEW. */
+		ev.kind = EVENT_FEED;
 	} else {
 		return TCX_NEXT;
 	}
-	ev.proto = l4;
 
 	struct src_key sk = { .family = ev.family };
 

@@ -155,12 +155,18 @@ func runDaemon(args []string, _, stderr io.Writer) int {
 	var cur atomic.Pointer[config.Config]
 	cur.Store(&cfg)
 	resolver := netdev.Resolver{FirewallPath: firewallPath, Ubus: netdev.ExecUbus}
-	resolve := func(ctx context.Context) ([]string, error) {
+	resolve := func(ctx context.Context) ([]sensor.Target, error) {
 		c := cur.Load()
-		if len(c.Devices) > 0 {
-			return c.Devices, nil
+		names := c.Devices
+		var err error
+		if len(names) == 0 {
+			names, err = resolver.ZoneDevices(ctx, c.WANZone)
 		}
-		return resolver.ZoneDevices(ctx, c.WANZone)
+		targets := make([]sensor.Target, 0, len(names))
+		for _, n := range names {
+			targets = append(targets, sensor.Target{Name: n})
+		}
+		return targets, err
 	}
 	s := sensor.New(objs, resolve, log)
 

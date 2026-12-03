@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,20 +28,27 @@ import (
 	"github.com/ecan0/serpent-wrt/internal/netdev"
 )
 
-// Observation is one new inbound attempt seen by the kernel program.
+// Observation is one record from the kernel program.
 type Observation struct {
 	Time            time.Time  `json:"time"`
 	Interface       string     `json:"interface"`
-	Kind            string     `json:"kind"` // "tcp_syn" or "udp_new"
+	Kind            string     `json:"kind"`      // "tcp_syn", "udp_new", or "feed"
+	Direction       string     `json:"direction"` // "inbound" or "outbound"
+	Transport       string     `json:"transport"` // "tcp", "udp", "icmp", "ipv6-icmp", or the protocol number
+	TCPFlags        uint8      `json:"tcp_flags,omitempty"`
 	Source          netip.Addr `json:"source"`
 	SourcePort      uint16     `json:"source_port"`
 	Destination     netip.Addr `json:"destination"`
 	DestinationPort uint16     `json:"destination_port"`
+	// FeedMask has bit n set when the source (inbound) or the destination
+	// (outbound) is in feed n.
+	FeedMask uint32 `json:"feed_mask,omitempty"`
 }
 
 // DeviceState is the attach state of one device.
 type DeviceState struct {
 	Name     string `json:"name"`
+	Role     string `json:"role"` // "wan" or "lan"
 	Ifindex  int    `json:"ifindex,omitempty"`
 	L3       bool   `json:"l3"`
 	Attached bool   `json:"attached"`
@@ -56,8 +64,14 @@ type Health struct {
 	LastEvent  *time.Time    `json:"last_event,omitempty"`
 }
 
-// Resolve returns the names of the devices to attach to.
-type Resolve func(ctx context.Context) ([]string, error)
+// Target is a device to attach to.
+type Target struct {
+	Name string
+	LAN  bool // LAN devices report outbound feed matches only
+}
+
+// Resolve returns the devices to attach to.
+type Resolve func(ctx context.Context) ([]Target, error)
 
 // ReconcileInterval is the longest time between two device checks.
 const ReconcileInterval = 30 * time.Second
@@ -170,14 +184,20 @@ func (s *Sensor) Health() Health {
 
 // reconcile makes the attachments match the resolved devices.
 func (s *Sensor) reconcile(ctx context.Context) {
-	names, err := s.resolve(ctx)
+	targets, err := s.resolve(ctx)
 	if err != nil {
 		s.log.Warn("resolve devices", "err", err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if len(names) == 0 {
+	wan := 0
+	for _, t := range targets {
+		if !t.LAN {
+			wan++
+		}
+	}
+	if wan == 0 {
 		s.idle = "no WAN device found"
 		if err != nil {
 			s.idle += ": " + err.Error()
@@ -187,47 +207,53 @@ func (s *Sensor) reconcile(ctx context.Context) {
 	}
 
 	want := map[string]bool{}
-	for _, name := range names {
-		want[name] = true
-		s.ensure(name)
+	for _, t := range targets {
+		want[t.Name] = true
+		s.ensure(t)
 	}
 	for name, a := range s.devices {
 		if !want[name] {
 			s.detach(a)
 			delete(s.devices, name)
-			s.log.Info("detached", "device", name, "reason", "no longer a WAN device")
+			s.log.Info("detached", "device", name, "reason", "no longer a WAN or LAN device")
 		}
 	}
 }
 
-// ensure attaches name, or attaches it again when its ifindex changed (a
-// device such as pppoe-wan is created again on each reconnect).
-func (s *Sensor) ensure(name string) {
-	a := s.devices[name]
-	if a == nil {
-		a = &attachment{state: DeviceState{Name: name}}
-		s.devices[name] = a
+// ensure attaches t, or attaches it again when its ifindex or role changed
+// (a device such as pppoe-wan is created again on each reconnect).
+func (s *Sensor) ensure(t Target) {
+	role := "wan"
+	if t.LAN {
+		role = "lan"
 	}
-	ifc, err := net.InterfaceByName(name)
+	a := s.devices[t.Name]
+	if a == nil {
+		a = &attachment{state: DeviceState{Name: t.Name, Role: role}}
+		s.devices[t.Name] = a
+	}
+	ifc, err := net.InterfaceByName(t.Name)
 	if err != nil {
 		if a.state.Attached {
-			s.log.Warn("device gone", "device", name)
+			s.log.Warn("device gone", "device", t.Name)
 		}
 		s.detach(a)
+		a.state.Role = role
 		a.state.Error = "device not found"
 		return
 	}
-	if a.state.Attached && a.state.Ifindex == ifc.Index {
+	if a.state.Attached && a.state.Ifindex == ifc.Index && a.state.Role == role {
 		return
 	}
 	s.detach(a)
+	a.state.Role = role
 
-	l3, err := netdev.IsL3(s.sysClassNet, name)
+	l3, err := netdev.IsL3(s.sysClassNet, t.Name)
 	if err != nil {
 		a.state.Error = err.Error()
 		return
 	}
-	if err := s.objs.SetInterface(uint32(ifc.Index), l3); err != nil {
+	if err := s.objs.SetInterface(uint32(ifc.Index), l3, t.LAN); err != nil {
 		a.state.Error = err.Error()
 		return
 	}
@@ -238,12 +264,12 @@ func (s *Sensor) ensure(name string) {
 	})
 	if err != nil {
 		a.state.Error = fmt.Sprintf("attach: %v", err)
-		s.log.Error("attach failed", "device", name, "err", err)
+		s.log.Error("attach failed", "device", t.Name, "err", err)
 		return
 	}
 	a.link = l
-	a.state = DeviceState{Name: name, Ifindex: ifc.Index, L3: l3, Attached: true}
-	s.log.Info("attached", "device", name, "ifindex", ifc.Index, "l3", l3)
+	a.state = DeviceState{Name: t.Name, Role: role, Ifindex: ifc.Index, L3: l3, Attached: true}
+	s.log.Info("attached", "device", t.Name, "role", role, "ifindex", ifc.Index, "l3", l3)
 }
 
 func (s *Sensor) detach(a *attachment) {
@@ -299,14 +325,23 @@ func (s *Sensor) read(rd *ringbuf.Reader, emit func(Observation)) {
 func Decode(ev bpf.Event, monoNow time.Duration, wallNow time.Time) Observation {
 	o := Observation{
 		Time:            wallNow.Add(time.Duration(ev.TsNs) - monoNow),
+		TCPFlags:        ev.TcpFlags,
 		SourcePort:      ev.Sport,
 		DestinationPort: ev.Dport,
+		FeedMask:        ev.FeedMask,
+		Direction:       "inbound",
+		Transport:       transport(ev.Proto),
+	}
+	if ev.Direction == bpf.DirOutbound {
+		o.Direction = "outbound"
 	}
 	switch ev.Kind {
 	case bpf.KindTCPSyn:
 		o.Kind = "tcp_syn"
 	case bpf.KindUDPNew:
 		o.Kind = "udp_new"
+	case bpf.KindFeed:
+		o.Kind = "feed"
 	default:
 		o.Kind = fmt.Sprintf("unknown_%d", ev.Kind)
 	}
@@ -318,6 +353,20 @@ func Decode(ev bpf.Event, monoNow time.Duration, wallNow time.Time) Observation 
 		o.Destination = netip.AddrFrom16(ev.Daddr)
 	}
 	return o
+}
+
+func transport(proto uint8) string {
+	switch proto {
+	case 6:
+		return "tcp"
+	case 17:
+		return "udp"
+	case 1:
+		return "icmp"
+	case 58:
+		return "ipv6-icmp"
+	}
+	return strconv.Itoa(int(proto))
 }
 
 func monotonicNow() time.Duration {

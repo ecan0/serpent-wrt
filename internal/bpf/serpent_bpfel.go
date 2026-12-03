@@ -14,24 +14,39 @@ import (
 )
 
 type serpentEvent struct {
-	_        structs.HostLayout
-	TsNs     uint64
-	Ifindex  uint32
-	Kind     uint8
-	Family   uint8
-	Proto    uint8
-	TcpFlags uint8
-	Sport    uint16
-	Dport    uint16
-	Saddr    [16]uint8
-	Daddr    [16]uint8
-	_        [4]byte
+	_         structs.HostLayout
+	TsNs      uint64
+	Ifindex   uint32
+	Kind      uint8
+	Family    uint8
+	Proto     uint8
+	TcpFlags  uint8
+	Sport     uint16
+	Dport     uint16
+	Saddr     [16]uint8
+	Daddr     [16]uint8
+	FeedMask  uint32
+	Direction uint8
+	Pad       [3]uint8
+	_         [4]byte
 }
 
 type serpentGlobalState struct {
 	_             structs.HostLayout
 	WindowStartNs uint64
 	Count         uint64
+}
+
+type serpentLpmV4Key struct {
+	_         structs.HostLayout
+	Prefixlen uint32
+	Addr      [4]uint8
+}
+
+type serpentLpmV6Key struct {
+	_         structs.HostLayout
+	Prefixlen uint32
+	Addr      [16]uint8
 }
 
 type serpentRateState struct {
@@ -61,15 +76,17 @@ type serpentTupleKey struct {
 const (
 	serpentMapCounters        = "counters"
 	serpentMapEvents          = "events"
+	serpentMapFeedV4          = "feed_v4"
+	serpentMapFeedV6          = "feed_v6"
 	serpentMapGlobalRate      = "global_rate"
 	serpentMapIfaceCfg        = "iface_cfg"
+	serpentMapSeen            = "seen"
 	serpentMapSrcRate         = "src_rate"
-	serpentMapUdpSeen         = "udp_seen"
 	serpentProgSerpentIngress = "serpent_ingress"
 	serpentVarBurstPerSrc     = "burst_per_src"
 	serpentVarGlobalPerSec    = "global_per_sec"
 	serpentVarRatePerSrc      = "rate_per_src"
-	serpentVarUdpWindowNs     = "udp_window_ns"
+	serpentVarSeenWindowNs    = "seen_window_ns"
 	serpentVarUnusedEvent     = "unused_event"
 )
 
@@ -124,10 +141,12 @@ type serpentProgramSpecs struct {
 type serpentMapSpecs struct {
 	Counters   *ebpf.MapSpec `ebpf:"counters"`
 	Events     *ebpf.MapSpec `ebpf:"events"`
+	FeedV4     *ebpf.MapSpec `ebpf:"feed_v4"`
+	FeedV6     *ebpf.MapSpec `ebpf:"feed_v6"`
 	GlobalRate *ebpf.MapSpec `ebpf:"global_rate"`
 	IfaceCfg   *ebpf.MapSpec `ebpf:"iface_cfg"`
+	Seen       *ebpf.MapSpec `ebpf:"seen"`
 	SrcRate    *ebpf.MapSpec `ebpf:"src_rate"`
-	UdpSeen    *ebpf.MapSpec `ebpf:"udp_seen"`
 }
 
 // serpentVariableSpecs contains global variables before they are loaded into the kernel.
@@ -137,7 +156,7 @@ type serpentVariableSpecs struct {
 	BurstPerSrc  *ebpf.VariableSpec `ebpf:"burst_per_src"`
 	GlobalPerSec *ebpf.VariableSpec `ebpf:"global_per_sec"`
 	RatePerSrc   *ebpf.VariableSpec `ebpf:"rate_per_src"`
-	UdpWindowNs  *ebpf.VariableSpec `ebpf:"udp_window_ns"`
+	SeenWindowNs *ebpf.VariableSpec `ebpf:"seen_window_ns"`
 	UnusedEvent  *ebpf.VariableSpec `ebpf:"unused_event"`
 }
 
@@ -163,20 +182,24 @@ func (o *serpentObjects) Close() error {
 type serpentMaps struct {
 	Counters   *ebpf.Map `ebpf:"counters"`
 	Events     *ebpf.Map `ebpf:"events"`
+	FeedV4     *ebpf.Map `ebpf:"feed_v4"`
+	FeedV6     *ebpf.Map `ebpf:"feed_v6"`
 	GlobalRate *ebpf.Map `ebpf:"global_rate"`
 	IfaceCfg   *ebpf.Map `ebpf:"iface_cfg"`
+	Seen       *ebpf.Map `ebpf:"seen"`
 	SrcRate    *ebpf.Map `ebpf:"src_rate"`
-	UdpSeen    *ebpf.Map `ebpf:"udp_seen"`
 }
 
 func (m *serpentMaps) Close() error {
 	return _SerpentClose(
 		m.Counters,
 		m.Events,
+		m.FeedV4,
+		m.FeedV6,
 		m.GlobalRate,
 		m.IfaceCfg,
+		m.Seen,
 		m.SrcRate,
-		m.UdpSeen,
 	)
 }
 
@@ -187,7 +210,7 @@ type serpentVariables struct {
 	BurstPerSrc  *ebpf.Variable `ebpf:"burst_per_src"`
 	GlobalPerSec *ebpf.Variable `ebpf:"global_per_sec"`
 	RatePerSrc   *ebpf.Variable `ebpf:"rate_per_src"`
-	UdpWindowNs  *ebpf.Variable `ebpf:"udp_window_ns"`
+	SeenWindowNs *ebpf.Variable `ebpf:"seen_window_ns"`
 	UnusedEvent  *ebpf.Variable `ebpf:"unused_event"`
 }
 

@@ -70,7 +70,7 @@ func TestAttachLifecycle(t *testing.T) {
 	}
 	defer objs.Close()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s := New(objs, func(context.Context) ([]string, error) { return []string{dev}, nil }, log)
+	s := New(objs, func(context.Context) ([]Target, error) { return []Target{{Name: dev}}, nil }, log)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	obs := make(chan Observation, 16)
@@ -124,7 +124,7 @@ func TestAttachL3Device(t *testing.T) {
 	}
 	defer objs.Close()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s := New(objs, func(context.Context) ([]string, error) { return []string{dev}, nil }, log)
+	s := New(objs, func(context.Context) ([]Target, error) { return []Target{{Name: dev}}, nil }, log)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	obs := make(chan Observation, 16)
