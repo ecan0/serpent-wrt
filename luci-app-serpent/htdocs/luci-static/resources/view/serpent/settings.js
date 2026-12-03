@@ -1,0 +1,165 @@
+'use strict';
+'require view';
+'require form';
+'require uci';
+
+const FEEDS = [
+	[ 'spamhaus_drop_v4', _('Spamhaus DROP (IPv4)'),
+		_('Free use. Credit The Spamhaus Project and keep its date and copyright text with the data. Fetch at most once per hour. Terms: https://www.spamhaus.org/drop/terms/') ],
+	[ 'spamhaus_drop_v6', _('Spamhaus DROP (IPv6)'),
+		_('Free use. Credit The Spamhaus Project and keep its date and copyright text with the data. Fetch at most once per hour. Terms: https://www.spamhaus.org/drop/terms/') ],
+	[ 'feodo', _('abuse.ch Feodo Tracker'),
+		_('CC0, under the abuse.ch fair use principles. Terms: https://abuse.ch/terms-of-use/') ],
+	[ 'firehol_level1', _('FireHOL level1'),
+		_('An aggregate of other lists. The terms of each upstream list apply. Terms: https://iplists.firehol.org/') ]
+];
+
+const FACILITIES = [
+	'kern', 'user', 'mail', 'daemon', 'auth', 'syslog', 'lpr', 'news', 'uucp', 'cron',
+	'authpriv', 'ftp', 'local0', 'local1', 'local2', 'local3', 'local4', 'local5', 'local6', 'local7'
+];
+
+return view.extend({
+	load: function () {
+		return uci.load('serpent');
+	},
+
+	render: function () {
+		let m, s, o;
+
+		m = new form.Map('serpent', _('serpent'),
+			_('Set the sensor, the detectors, the feeds, and the syslog output. Every feed is off until you turn it on.'));
+
+		s = m.section(form.NamedSection, 'main', 'serpent', _('General'));
+
+		o = s.option(form.Flag, 'enabled', _('Enabled'), _('Run the sensor daemon.'));
+		o.default = '1';
+		o.rmempty = false;
+
+		o = s.option(form.ListValue, 'log_level', _('Log level'));
+		[ 'debug', 'info', 'warn', 'error' ].forEach((v) => o.value(v));
+		o.default = 'info';
+
+		o = s.option(form.Value, 'wan_zone', _('WAN zone'),
+			_('Firewall zone whose devices get the inbound sensor. A device list below overrides it.'));
+		o.datatype = 'uciname';
+		o.placeholder = 'wan';
+		o.optional = true;
+
+		o = s.option(form.DynamicList, 'device', _('WAN devices'),
+			_('Network devices to attach to. Use this when the WAN zone does not match the device.'));
+		o.datatype = 'netdevname';
+		o.placeholder = 'pppoe-wan';
+
+		o = s.option(form.Value, 'lan_zone', _('LAN zone'),
+			_('Firewall zone for outbound feed matches. Leave empty to turn off the LAN check.'));
+		o.datatype = 'uciname';
+		o.placeholder = 'lan';
+		o.optional = true;
+		o.rmempty = false;
+
+		o = s.option(form.DynamicList, 'lan_device', _('LAN devices'),
+			_('Network devices for outbound feed matches. A device list overrides the LAN zone.'));
+		o.datatype = 'netdevname';
+		o.placeholder = 'br-lan';
+
+		s = m.section(form.NamedSection, 'ext_scan', 'detector', _('External scan'),
+			_('An alert when one source hits many ports in the window.'));
+
+		o = s.option(form.Flag, 'enabled', _('Enabled'));
+		o.default = '1';
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'distinct_ports', _('Distinct ports'), _('Ports that one source must hit in the window. Minimum 2.'));
+		o.datatype = 'range(2,65535)';
+		o.placeholder = '15';
+
+		o = s.option(form.Value, 'window_seconds', _('Window (seconds)'));
+		o.datatype = 'range(1,86400)';
+		o.placeholder = '60';
+
+		s = m.section(form.NamedSection, 'brute_force', 'detector', _('Brute-force attempts'),
+			_('An alert when many attempts reach several hosts in the window.'));
+
+		o = s.option(form.Flag, 'enabled', _('Enabled'));
+		o.default = '1';
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'attempts', _('Attempts'), _('Attempts from one source in the window. Minimum 2.'));
+		o.datatype = 'range(2,65535)';
+		o.placeholder = '20';
+
+		o = s.option(form.Value, 'distinct_hosts', _('Distinct hosts'), _('Hosts that one source must reach in the window. Minimum 2.'));
+		o.datatype = 'range(2,65535)';
+		o.placeholder = '5';
+
+		o = s.option(form.Value, 'window_seconds', _('Window (seconds)'));
+		o.datatype = 'range(1,86400)';
+		o.placeholder = '60';
+
+		s = m.section(form.NamedSection, 'feed_match', 'detector', _('Feed match'),
+			_('An alert when a source or a destination is in a loaded feed.'));
+
+		o = s.option(form.Flag, 'enabled', _('Enabled'));
+		o.default = '1';
+		o.rmempty = false;
+
+		s = m.section(form.NamedSection, 'policy', 'policy', _('Summaries'),
+			_('The first detection of a source makes an alert at once. Later detections in the window make one summary at its end.'));
+
+		o = s.option(form.Value, 'summary_window_seconds', _('Summary window (seconds)'));
+		o.datatype = 'range(1,86400)';
+		o.placeholder = '300';
+
+		o = s.option(form.DynamicList, 'suppress', _('Suppressed sources'),
+			_('Addresses that never make an event, for example a monitoring service.'));
+		o.datatype = 'ipaddr';
+		o.placeholder = '198.51.100.10';
+
+		FEEDS.forEach(([ name, title, note ]) => {
+			s = m.section(form.NamedSection, name, 'feed', title, note);
+
+			o = s.option(form.Flag, 'enabled', _('Enabled'), _('Load this list. Off by default.'));
+			o.default = '0';
+			o.rmempty = false;
+		});
+
+		s = m.section(form.NamedSection, 'syslog', 'sink', _('Syslog output'),
+			_('Send events to a SIEM over syslog. Off by default.'));
+
+		o = s.option(form.Flag, 'enabled', _('Enabled'));
+		o.default = '0';
+		o.rmempty = false;
+
+		o = s.option(form.ListValue, 'protocol', _('Protocol'), _('udp, tcp, or tls.'));
+		[ 'udp', 'tcp', 'tls' ].forEach((v) => o.value(v));
+		o.default = 'udp';
+		o.depends('enabled', '1');
+
+		o = s.option(form.Value, 'address', _('Address'), _('Host and port of the syslog server.'));
+		o.datatype = 'hostport';
+		o.placeholder = 'siem.example.net:514';
+		o.depends('enabled', '1');
+
+		o = s.option(form.Value, 'ca_file', _('CA file'),
+			_('PEM file with the CA certificates for tls. Leave empty to use the system roots.'));
+		o.placeholder = '/etc/ssl/certs/siem-ca.pem';
+		o.optional = true;
+		o.depends({ enabled: '1', protocol: 'tls' });
+
+		o = s.option(form.ListValue, 'facility', _('Facility'));
+		FACILITIES.forEach((v) => o.value(v));
+		o.default = 'local0';
+		o.depends('enabled', '1');
+
+		o = s.option(form.ListValue, 'lan_identifiers', _('LAN addresses'),
+			_('Change LAN addresses before an event leaves the router.'));
+		o.value('none', _('Send as they are'));
+		o.value('omit', _('Remove'));
+		o.value('hash', _('Send a keyed hash'));
+		o.default = 'hash';
+		o.depends('enabled', '1');
+
+		return m.render();
+	}
+});

@@ -1,10 +1,17 @@
 {
 	"luci-app-serpent": {
-		"description": "Read serpent status, diagnostics, and events",
+		"description": "Read serpent status, detections, and audit; run the selftest; read and write the serpent UCI config",
 		"read": {
 			"ubus": {
-				"serpent": [ "status", "doctor", "events" ]
-			}
+				"serpent": [ "status", "doctor", "events", "audit" ]
+			},
+			"uci": [ "serpent" ]
+		},
+		"write": {
+			"ubus": {
+				"serpent": [ "selftest" ]
+			},
+			"uci": [ "serpent" ]
 		}
 	}
 }

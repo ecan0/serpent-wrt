@@ -1,0 +1,106 @@
+'use strict';
+'require baseclass';
+'require rpc';
+
+/*
+	Shared helpers for the serpent views. Every call goes through a ubus
+	method of the serpent object. The pages never read files.
+*/
+
+const callStatus = rpc.declare({
+	object: 'serpent',
+	method: 'status',
+	expect: { '': {} }
+});
+
+const callEvents = rpc.declare({
+	object: 'serpent',
+	method: 'events',
+	params: [ 'limit' ],
+	expect: { events: [] }
+});
+
+const callAudit = rpc.declare({
+	object: 'serpent',
+	method: 'audit',
+	expect: { checks: [] }
+});
+
+const callSelftest = rpc.declare({
+	object: 'serpent',
+	method: 'selftest',
+	expect: { '': {} }
+});
+
+const RULES = {
+	ext_scan: _('External scan'),
+	brute_force: _('Brute-force attempts'),
+	feed_match: _('Feed match')
+};
+
+const LABEL_CLASS = { ok: 'success', warn: 'warning', fail: 'danger' };
+
+/*
+	formatTime shows an ECS timestamp in the router's time zone with its UTC
+	offset. serpent writes the offset of the router, so the browser time zone
+	is not used.
+*/
+function formatTime(ts) {
+	const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(ts || '');
+	if (!m)
+		return ts || '-';
+	return `${m[1]} ${m[2]} UTC${m[3] === 'Z' ? '+00:00' : m[3]}`;
+}
+
+/* label prints a status with a text label. kind is ok, warn, fail, or "". */
+function label(kind, text) {
+	return E('span', { class: LABEL_CLASS[kind] ? 'label ' + LABEL_CLASS[kind] : 'label' }, text);
+}
+
+function table(head, rows) {
+	return E('div', { style: 'overflow-x: auto' }, E('table', { class: 'table' }, [
+		E('tr', { class: 'tr table-titles' }, head.map((h) => E('th', { class: 'th' }, h))),
+		...rows
+	]));
+}
+
+function row(cells) {
+	return E('tr', { class: 'tr' }, cells.map((c) => E('td', { class: 'td' }, c)));
+}
+
+function errorBox(text) {
+	return E('div', { class: 'alert-message error', role: 'alert' }, text);
+}
+
+function errorText(err) {
+	return (err && err.message) || String(err);
+}
+
+function endpoint(ep) {
+	return ep ? (ep.ip || ep.address || '-') : '-';
+}
+
+function ruleName(ev) {
+	return ev.rule ? (RULES[ev.rule.name] || ev.rule.name) : '-';
+}
+
+/* alerts returns the alert and summary events, newest first. */
+function alerts(events) {
+	return (events || []).filter((ev) => ev.event && ev.event.kind === 'alert').reverse();
+}
+
+return baseclass.extend({
+	callStatus,
+	callEvents,
+	callAudit,
+	callSelftest,
+	formatTime,
+	label,
+	table,
+	row,
+	errorBox,
+	errorText,
+	endpoint,
+	ruleName,
+	alerts
+});

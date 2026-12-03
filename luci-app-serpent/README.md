@@ -1,0 +1,28 @@
+# luci-app-serpent
+
+LuCI pages for serpent. The pages are in Services > serpent. The package
+depends on `serpent` (same version) and `luci-base`. It has no build step.
+
+## Pages
+
+| Page | Shows | Needs |
+| --- | --- | --- |
+| Status | Health (active, degraded, detached, or not running), detect-only label, CGNAT and no-feed notices, counters, devices, feeds, the last 10 detections, and the selftest button. Refreshes every 10 seconds, and pauses when the tab is hidden. | ubus `serpent` `status` and `events`. ubus `serpent` `selftest` (button). |
+| Detections | Alerts and summaries, newest first. Summaries show a count; the Show ports button lists the ports. | ubus `serpent` `events`. |
+| Audit | Audit checks with OK, Warning, or Info text. | ubus `serpent` `audit`. |
+| Settings | General, detector, summary, feed, and syslog options. Save and Apply use the standard LuCI UCI flow. | UCI `serpent` read and write. |
+
+The ACL group `luci-app-serpent` is in the `serpent` package, at
+`/usr/share/rpcd/acl.d/serpent.json`.
+
+## Files
+
+- `root/usr/share/luci/menu.d/luci-app-serpent.json`: menu and tabs.
+- `htdocs/luci-static/resources/serpent/common.js`: ubus calls and shared
+  helpers for the views.
+- `htdocs/luci-static/resources/view/serpent/`: the four pages.
+
+## Checks
+
+- `node --check` on each JS file.
+- `python3 -m json.tool` on each JSON file.
