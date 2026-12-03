@@ -34,6 +34,23 @@ define Package/serpent/conffiles
 /etc/config/serpent
 endef
 
+# rpcd reads exec plugins and ACL files at start. Reload it, so the ubus
+# object "serpent" appears and goes away with the package. An upgrade does
+# not restart the service by itself, so restart it here to run the new binary.
+define Package/serpent/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+/etc/init.d/rpcd reload
+/etc/init.d/serpent enabled && /etc/init.d/serpent restart
+exit 0
+endef
+
+define Package/serpent/postrm
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] || /etc/init.d/rpcd reload
+exit 0
+endef
+
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
 	$(CP) ./serpent $(PKG_BUILD_DIR)/serpent

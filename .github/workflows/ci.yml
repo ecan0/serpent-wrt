@@ -66,7 +66,7 @@ jobs:
       - name: Kernel
         run: uname -r
       - name: BPF_PROG_TEST_RUN and TCX attach tests (root)
-        run: go test -exec sudo -count=1 -v ./internal/bpf ./internal/sensor
+        run: go test -exec sudo -count=1 -v ./internal/bpf ./internal/sensor ./internal/selftest
 
   t2:
     name: T2 namespace scenarios

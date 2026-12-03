@@ -77,7 +77,7 @@ test:
 
 ## test-bpf: T1 eBPF program tests and attach tests (runs the tests as root)
 test-bpf:
-	$(GO) test -exec sudo -count=1 ./internal/bpf ./internal/sensor
+	$(GO) test -exec sudo -count=1 ./internal/bpf ./internal/sensor ./internal/selftest
 
 ## test-t2: daemon scenarios in network namespaces (runs as root; needs ip and nft)
 test-t2:
