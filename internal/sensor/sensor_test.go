@@ -104,6 +104,121 @@ func TestAttachLifecycle(t *testing.T) {
 	}
 }
 
+// TestAttachL3Device needs root. It attaches to a tun device, which has no
+// Ethernet header (ARPHRD_NONE, the same path as PPP, raw-IP LTE, and
+// WireGuard). A packet written to the tun file descriptor is received by the
+// kernel on that device, so it passes TCX ingress.
+func TestAttachL3Device(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root: run `make test-bpf`")
+	}
+	const dev = "srpttun0"
+	tun := openTun(t, dev)
+	if out, err := exec.Command("ip", "link", "set", dev, "up").CombinedOutput(); err != nil {
+		t.Fatalf("ip link set up: %v: %s", err, out)
+	}
+
+	objs, err := bpf.Load(bpf.DefaultParams())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer objs.Close()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s := New(objs, func(context.Context) ([]string, error) { return []string{dev}, nil }, log)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	obs := make(chan Observation, 16)
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx, func(o Observation) { obs <- o }) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+
+	waitAttached(t, s, 0)
+	if h := s.Health(); !h.Devices[0].L3 {
+		t.Fatalf("tun device not detected as L3: %+v", h.Devices[0])
+	}
+
+	write := func(pkt []byte) {
+		t.Helper()
+		if _, err := tun.Write(pkt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(ipv4SYN("198.51.100.7", "192.0.2.1", 40000, 2222))
+	write(ipv6SYN("2001:db8::7", "2001:db8::1", 40001, 3333))
+
+	want := map[uint16]string{2222: "198.51.100.7", 3333: "2001:db8::7"}
+	for len(want) > 0 {
+		select {
+		case o := <-obs:
+			src, ok := want[o.DestinationPort]
+			if !ok || o.Interface != dev || o.Kind != "tcp_syn" || o.Source.String() != src {
+				t.Fatalf("observation %+v", o)
+			}
+			delete(want, o.DestinationPort)
+		case <-time.After(3 * time.Second):
+			t.Fatalf("no observation for ports %v", want)
+		}
+	}
+	if c := s.Health().Counters; c.ParseErrors != 0 || c.IPv4 == 0 || c.IPv6 == 0 {
+		t.Fatalf("counters %+v", c)
+	}
+}
+
+// openTun creates a tun device without packet information headers. The
+// device goes away when the test closes the file.
+func openTun(t *testing.T, name string) *os.File {
+	t.Helper()
+	fd, err := unix.Open("/dev/net/tun", unix.O_RDWR|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ifr, err := unix.NewIfreq(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ifr.SetUint16(unix.IFF_TUN | unix.IFF_NO_PI)
+	if err := unix.IoctlIfreq(fd, unix.TUNSETIFF, ifr); err != nil {
+		unix.Close(fd)
+		t.Fatal(err)
+	}
+	f := os.NewFile(uintptr(fd), "tun")
+	t.Cleanup(func() { f.Close() })
+	return f
+}
+
+func tcpSYNHeader(sport, dport uint16) []byte {
+	h := make([]byte, 20)
+	binary.BigEndian.PutUint16(h, sport)
+	binary.BigEndian.PutUint16(h[2:], dport)
+	h[12], h[13] = 5<<4, 0x02
+	return h
+}
+
+func ipv4SYN(src, dst string, sport, dport uint16) []byte {
+	ip := make([]byte, 20)
+	ip[0], ip[8], ip[9] = 0x45, 64, 6
+	binary.BigEndian.PutUint16(ip[2:], 40)
+	s, d := netip.MustParseAddr(src).As4(), netip.MustParseAddr(dst).As4()
+	copy(ip[12:], s[:])
+	copy(ip[16:], d[:])
+	return append(ip, tcpSYNHeader(sport, dport)...)
+}
+
+func ipv6SYN(src, dst string, sport, dport uint16) []byte {
+	ip := make([]byte, 40)
+	ip[0], ip[6], ip[7] = 0x60, 6, 64
+	binary.BigEndian.PutUint16(ip[4:], 20)
+	s, d := netip.MustParseAddr(src).As16(), netip.MustParseAddr(dst).As16()
+	copy(ip[8:], s[:])
+	copy(ip[24:], d[:])
+	return append(ip, tcpSYNHeader(sport, dport)...)
+}
+
 // waitAttached waits until dev is attached with an ifindex other than not.
 func waitAttached(t *testing.T, s *Sensor, not int) int {
 	t.Helper()
