@@ -11,7 +11,7 @@ OUT      := out
 SIZE_BUDGET_amd64 := 10000000
 SIZE_BUDGET_arm64 := 9300000
 
-.PHONY: all generate build size test test-bpf lint cross clean
+.PHONY: all generate build size test test-bpf test-t2 lint cross clean
 
 all: lint test build
 
@@ -48,6 +48,12 @@ test:
 ## test-bpf: T1 eBPF program tests and attach tests (runs the tests as root)
 test-bpf:
 	$(GO) test -exec sudo -count=1 ./internal/bpf ./internal/sensor
+
+## test-t2: daemon scenarios in network namespaces (runs as root; needs ip and nft)
+test-t2:
+	CGO_ENABLED=0 $(GO) build -o out/serpent-t2 ./cmd/serpent
+	$(GO) test -c -tags t2 -o out/t2.test ./test/t2
+	sudo SERPENT_BIN=$(CURDIR)/out/serpent-t2 out/t2.test -test.v -test.count=1
 
 ## lint: formatting, vet, golangci-lint, and shellcheck
 lint:

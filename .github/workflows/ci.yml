@@ -68,6 +68,22 @@ jobs:
       - name: BPF_PROG_TEST_RUN and TCX attach tests (root)
         run: go test -exec sudo -count=1 -v ./internal/bpf ./internal/sensor
 
+  t2:
+    name: T2 namespace scenarios
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install nftables
+        run: command -v nft || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends nftables; }
+      - name: Scan, brute force, feed, and no-alert scenarios (root)
+        run: make test-t2
+
   generate:
     name: eBPF object compiles and bindings are current
     runs-on: ubuntu-24.04
@@ -109,7 +125,7 @@ jobs:
   gate:
     name: CI Gate
     if: always()
-    needs: [lint, test, bpf, generate, build]
+    needs: [lint, test, bpf, t2, generate, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
