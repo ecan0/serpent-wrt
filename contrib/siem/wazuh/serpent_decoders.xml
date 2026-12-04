@@ -1,24 +1,26 @@
 <!-- SPDX-License-Identifier: GPL-2.0
 
-  serpent decoder for Wazuh.
+  serpent decoders for Wazuh.
 
-  serpent sends RFC 5424 syslog messages. MSG is the ECS event JSON:
+  Set the syslog format to bsd in /etc/config/serpent (option format 'bsd').
+  serpent then sends BSD-style syslog messages:
 
-    <PRI>1 TIMESTAMP HOSTNAME serpent PROCID MSGID - {"@timestamp":...}
+    <PRI>MMM DD HH:MM:SS HOSTNAME serpent[PID]: {"@timestamp":...}
 
-  Wazuh can remove the <PRI> part before the decoders see the line, so
-  the pattern accepts the line with or without it. The pattern writes
-  "<" and ">" as "&lt;" and "&gt;" because the file is XML.
+  Wazuh reads the program name (serpent) from the header, then the child
+  decoder runs JSON_Decoder on the text after the header. The JSON fields
+  keep their ECS names, for example event.action, source.ip,
+  destination.port, threat.indicator.provider, and observer.hostname. In
+  alerts, the fields are under data.*.
 
-  The parent decoder matches the header. The child decoder decodes the
-  JSON after the header. The JSON fields keep their ECS names, for
-  example event.action, source.ip, destination.port,
-  threat.indicator.provider, and observer.hostname. In alerts, the
-  fields are under data.*.
+  The default RFC 5424 format does not work with these decoders. Wazuh
+  decodes only the header of an RFC 5424 message, so the JSON body is not
+  read and rules 100211 to 100220 do not fire. See planning/spikes in
+  ecan0/test-wrt-iac for the test.
 -->
 
 <decoder name="serpent">
-  <prematch type="pcre2">^(?:&lt;\d{1,3}&gt;)?1 \S+ \S+ serpent \S+ \S+ - </prematch>
+  <program_name>^serpent$</program_name>
 </decoder>
 
 <decoder name="serpent-json">

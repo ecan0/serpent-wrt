@@ -19,13 +19,25 @@ serpent has two outputs. You can use the two outputs at the same time.
   The daemon keeps one old file. The daemon can also write the lines to
   standard output.
 - **Syslog.** The daemon sends RFC 5424 messages over UDP, TCP, or TLS.
+  Set `option format 'bsd'` for Wazuh (see below).
 
 Each output has a bounded queue. If an output is slow or down, the
 daemon drops events and counts the drops. Detection does not stop.
 
 ## Syslog format
 
-Each message has this format:
+Set the format with `option format` in the `sink 'syslog'` section:
+`rfc5424` (default) or `bsd`. Use `bsd` for Wazuh: Wazuh decodes only
+the header of an RFC 5424 message, and the decoders in `wazuh/` need the
+program name in the header. The BSD format is:
+
+```text
+<PRI>MMM DD HH:MM:SS HOSTNAME serpent[PID]: MSG
+```
+
+The time is UTC. The day is space-padded, as RFC 3164 requires.
+
+The RFC 5424 format is:
 
 ```text
 <PRI>1 TIMESTAMP HOSTNAME serpent PROCID MSGID - MSG
