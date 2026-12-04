@@ -47,10 +47,12 @@ type Observation struct {
 
 // DeviceState is the attach state of one device.
 type DeviceState struct {
-	Name     string `json:"name"`
-	Role     string `json:"role"` // "wan" or "lan"
-	Ifindex  int    `json:"ifindex,omitempty"`
-	L3       bool   `json:"l3"`
+	Name    string `json:"name"`
+	Role    string `json:"role"` // "wan" or "lan"
+	Ifindex int    `json:"ifindex,omitempty"`
+	// L3 is set only while the device is attached: true for a raw IP device
+	// (PPPoE, WireGuard), false for Ethernet. Nil when detached.
+	L3       *bool  `json:"l3,omitempty"`
 	Attached bool   `json:"attached"`
 	Error    string `json:"error,omitempty"`
 }
@@ -271,7 +273,7 @@ func (s *Sensor) ensure(t Target) {
 		return
 	}
 	a.link = l
-	a.state = DeviceState{Name: t.Name, Role: role, Ifindex: ifc.Index, L3: l3, Attached: true}
+	a.state = DeviceState{Name: t.Name, Role: role, Ifindex: ifc.Index, L3: &l3, Attached: true}
 	s.log.Info("attached", "device", t.Name, "role", role, "ifindex", ifc.Index, "l3", l3)
 }
 

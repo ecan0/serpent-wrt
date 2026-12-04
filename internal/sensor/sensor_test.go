@@ -5,12 +5,14 @@ package sensor
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
 	"net/netip"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,7 +140,7 @@ func TestAttachL3Device(t *testing.T) {
 	}()
 
 	waitAttached(t, s, 0)
-	if h := s.Health(); !h.Devices[0].L3 {
+	if h := s.Health(); h.Devices[0].L3 == nil || !*h.Devices[0].L3 {
 		t.Fatalf("tun device not detected as L3: %+v", h.Devices[0])
 	}
 
@@ -265,5 +267,31 @@ func sendSYN(t *testing.T, ifname string, dport uint16) {
 	addr := &unix.SockaddrLinklayer{Ifindex: ifc.Index, Halen: 6}
 	if err := unix.Sendto(fd, frame, 0, addr); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// l3 is reported only while a device is attached; a detached device has no
+// link type, so the field is left out rather than reported as Ethernet.
+func TestDeviceStateL3JSON(t *testing.T) {
+	l3 := true
+	for _, tc := range []struct {
+		name string
+		st   DeviceState
+		want string
+	}{
+		{"attached l3", DeviceState{Name: "wg0", Role: "wan", Attached: true, L3: &l3}, `"l3":true`},
+		{"detached", DeviceState{Name: "eth1", Role: "wan"}, ``},
+	} {
+		b, err := json.Marshal(tc.st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.want == "" {
+			if strings.Contains(string(b), `"l3"`) {
+				t.Errorf("%s: l3 present in %s", tc.name, b)
+			}
+		} else if !strings.Contains(string(b), tc.want) {
+			t.Errorf("%s: want %s in %s", tc.name, tc.want, b)
+		}
 	}
 }
