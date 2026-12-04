@@ -42,8 +42,10 @@ All settings are in `/etc/config/serpent`.
 | `brute_force` | 20 attempts to one port, or one port on 5 addresses, in 60 s | 5 |
 | `feed_match` | Traffic from a feed entry (inbound) or from the LAN to a feed entry (outbound) | 4 / 7 |
 
-- The first detection of a source makes an alert at once. Later detections
-  in the summary window (5 min) make one summary event.
+- The first detection of a source makes an alert at once. A later detection
+  from the same source, in the summary window (5 min), makes one summary
+  event at the end of the window. A source that keeps scanning without a
+  pause of 60 s makes one alert and no summary.
 - Events use ECS field names. They go to `/tmp/serpent/events.json` (in RAM,
   rotated at 1 MiB). Syslog (udp, tcp, or tls) is optional. See
   [contrib/siem](contrib/siem/README.md) for Wazuh examples.

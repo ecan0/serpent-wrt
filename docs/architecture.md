@@ -206,6 +206,26 @@ The Prometheus export comes in v1.1.
   rejected.
 - All runtime state is in RAM. The feed cache is in `/tmp`.
 
+## Known limits
+
+- The sensor reads packets before the firewall and before connection
+  tracking. Packets that the firewall drops are still seen.
+- UDP replies look like scans. serpent does not count UDP from a source
+  port below 1024, or from ports 3478, 4500, 5349, 5353, and 19302, to a
+  port of 1024 or more. A UDP scan that starts from source port 53 to high
+  ports is not detected.
+- A source that keeps scanning without a pause of 60 s makes one alert.
+  A summary needs a later detection from that source. It is written at the
+  end of the 5-minute window that starts with the first alert.
+- A device that is deleted and recreated is detached for its absence plus
+  about 1 s. serpent logs the removal about 1 s after the device is gone,
+  and attaches about 1.0 to 1.2 s after the device returns (measured on
+  OpenWrt 25.12, kernel 6.12, three cycles of a VLAN device). Packets in
+  that time are not seen. A link that goes down and up keeps the
+  attachment, so it causes no gap.
+- A carrier-grade NAT address on the WAN means that scans from the
+  internet do not reach the router.
+
 ## Platforms
 
 | Tier | Targets | Support |
