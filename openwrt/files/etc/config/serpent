@@ -85,6 +85,10 @@ config sink 'syslog'
 	# option address 'siem.example.net:514'
 	# option ca_file '/etc/ssl/certs/siem-ca.pem'
 	option facility 'local0'
+	# rfc5424 (standard) or bsd. Use bsd for Wazuh: it reads the program name in the header.
+	option format 'rfc5424'
+	# octet-counting (standard) or lf. Use lf with bsd for Wazuh over tcp.
+	option framing 'octet-counting'
 	# none, omit, or hash: hide LAN addresses before an event leaves the router.
 	option lan_identifiers 'hash'
 

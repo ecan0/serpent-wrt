@@ -25,6 +25,14 @@ const (
 	SyslogTLS = "tls"
 )
 
+// Message formats. RFC 5424 is the default. BSD (RFC 3164 style, with a
+// program name and PID in the header) is for receivers that parse the
+// header to find the program name, such as Wazuh.
+const (
+	FormatRFC5424 = "rfc5424"
+	FormatBSD     = "bsd"
+)
+
 // Stream framing for tcp and tls (RFC 6587).
 const (
 	// FramingOctetCounting puts the message length and a space before
@@ -71,6 +79,8 @@ type SyslogConfig struct {
 	// Facility is a facility name such as "daemon" or "local0". The
 	// default is DefaultSyslogFacility.
 	Facility string
+	// Format is FormatRFC5424 (the default) or FormatBSD.
+	Format string
 	// Framing is FramingOctetCounting (the default) or FramingLF. It
 	// applies to tcp and tls.
 	Framing string
@@ -142,6 +152,13 @@ func NewSyslog(cfg SyslogConfig) (*Syslog, error) {
 	facility, ok := syslogFacilities[cfg.Facility]
 	if !ok {
 		return nil, fmt.Errorf("syslog: unknown facility %q", cfg.Facility)
+	}
+	switch cfg.Format {
+	case "":
+		cfg.Format = FormatRFC5424
+	case FormatRFC5424, FormatBSD:
+	default:
+		return nil, fmt.Errorf("syslog: unknown format %q", cfg.Format)
 	}
 	switch cfg.Framing {
 	case "":
@@ -348,6 +365,9 @@ func (s *Syslog) format(dst []byte, e event.Event) ([]byte, error) {
 	if ts.IsZero() {
 		ts = time.Now()
 	}
+	if s.cfg.Format == FormatBSD {
+		return s.formatBSD(dst, e, ts, body.Bytes()), nil
+	}
 	dst = append(dst, '<')
 	dst = strconv.AppendInt(dst, int64(s.facility*8+SyslogSeverity(e)), 10)
 	dst = append(dst, ">1 "...)
@@ -360,6 +380,24 @@ func (s *Syslog) format(dst []byte, e event.Event) ([]byte, error) {
 	dst = append(dst, syslogField(e.Event.Action, 32)...)
 	dst = append(dst, " - "...)
 	return append(dst, bytes.TrimSuffix(body.Bytes(), []byte{'\n'})...), nil
+}
+
+// formatBSD appends one BSD-style message:
+//
+//	<PRI>Mmm dd hh:mm:ss HOSTNAME serpent[PID]: MSG
+//
+// The time is UTC. The day is space-padded, as RFC 3164 requires.
+func (s *Syslog) formatBSD(dst []byte, e event.Event, ts time.Time, msg []byte) []byte {
+	dst = append(dst, '<')
+	dst = strconv.AppendInt(dst, int64(s.facility*8+SyslogSeverity(e)), 10)
+	dst = append(dst, '>')
+	dst = ts.UTC().AppendFormat(dst, "Jan _2 15:04:05")
+	dst = append(dst, ' ')
+	dst = append(dst, s.cfg.Hostname...)
+	dst = append(dst, " serpent["...)
+	dst = strconv.AppendInt(dst, int64(s.pid), 10)
+	dst = append(dst, "]: "...)
+	return append(dst, bytes.TrimSuffix(msg, []byte{'\n'})...)
 }
 
 func (s *Syslog) frame(dst, msg []byte) []byte {

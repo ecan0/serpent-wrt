@@ -74,6 +74,8 @@ type SyslogConfig struct {
 	CAFile         string
 	ServerName     string
 	Facility       string
+	Format         string // "rfc5424" (default) or "bsd"
+	Framing        string // "octet-counting" (default) or "lf"; tcp and tls only
 	LANIdentifiers string // "none", "omit", or "hash"
 }
 
@@ -96,7 +98,7 @@ func Default() Config {
 		},
 		Sinks: SinksConfig{
 			JSONLog:   JSONLogConfig{Enabled: true, Path: "/tmp/serpent/events.json", MaxBytes: 1 << 20},
-			Syslog:    SyslogConfig{Protocol: "udp", Facility: "local0", LANIdentifiers: "hash"},
+			Syslog:    SyslogConfig{Protocol: "udp", Facility: "local0", Format: "rfc5424", Framing: "octet-counting", LANIdentifiers: "hash"},
 			Heartbeat: 5 * time.Minute,
 		},
 	}
@@ -236,6 +238,8 @@ func (c *Config) sink(p *parser) {
 		s.CAFile = p.str("ca_file", s.CAFile)
 		s.ServerName = p.str("server_name", s.ServerName)
 		s.Facility = p.str("facility", s.Facility)
+		s.Format = p.str("format", "rfc5424")
+		s.Framing = p.str("framing", "octet-counting")
 		s.LANIdentifiers = p.str("lan_identifiers", s.LANIdentifiers)
 	case "heartbeat":
 		c.Sinks.Heartbeat = p.seconds("interval_seconds", c.Sinks.Heartbeat)
@@ -304,6 +308,16 @@ func (c *Config) validate() error {
 		}
 		if _, _, err := splitHostPort(sl.Address); err != nil {
 			fail("sink syslog: address: %v", err)
+		}
+		switch sl.Format {
+		case "rfc5424", "bsd":
+		default:
+			fail("sink syslog: format %q must be rfc5424 or bsd", sl.Format)
+		}
+		switch sl.Framing {
+		case "octet-counting", "lf":
+		default:
+			fail("sink syslog: framing %q must be octet-counting or lf", sl.Framing)
 		}
 		switch sl.LANIdentifiers {
 		case "none", "omit", "hash":

@@ -397,6 +397,7 @@ func buildSinks(cfg config.Config, opt Options) (sink.Multi, error) {
 		}
 		s, err := sink.NewSyslog(sink.SyslogConfig{
 			Network: sl.Protocol, Address: sl.Address, Hostname: host, Facility: sl.Facility,
+			Format: sl.Format, Framing: sl.Framing,
 			CAFile: sl.CAFile, ServerName: sl.ServerName,
 		})
 		if err != nil {

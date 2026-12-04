@@ -397,3 +397,35 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// The BSD format puts the program name and PID in the header, which Wazuh
+// reads before it decodes the JSON body.
+func TestSyslogFormatBSD(t *testing.T) {
+	s, err := NewSyslog(SyslogConfig{Address: "127.0.0.1:9", Hostname: "router", Facility: "daemon", Format: FormatBSD})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	e := testEvent(event.KindAlert, event.ActionFeedMatch, 5)
+	msg, err := s.format(nil, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2026-12-02 is a Wednesday; "Dec  2" has a space-padded day.
+	want := "<28>Dec  2 10:00:05 router serpent[" + strconv.Itoa(os.Getpid()) + "]: {"
+	if !strings.HasPrefix(string(msg), want) {
+		t.Fatalf("got  %q\nwant %q...", msg, want)
+	}
+	if strings.ContainsRune(string(msg), '\n') {
+		t.Errorf("message has a line feed: %q", msg)
+	}
+	if !strings.HasSuffix(string(msg), "}") {
+		t.Errorf("JSON body not at the end: %q", msg)
+	}
+}
+
+func TestSyslogConfigFormat(t *testing.T) {
+	if _, err := NewSyslog(SyslogConfig{Address: "127.0.0.1:9", Format: "cef"}); err == nil {
+		t.Fatal("unknown format accepted")
+	}
+}

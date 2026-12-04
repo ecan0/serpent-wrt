@@ -153,6 +153,21 @@ return view.extend({
 		o.default = 'local0';
 		o.depends('enabled', '1');
 
+		o = s.option(form.ListValue, 'format', _('Message format'),
+			_('Use BSD for Wazuh. It reads the program name in the header.'));
+		o.value('rfc5424', _('RFC 5424 (standard)'));
+		o.value('bsd', _('BSD (Wazuh)'));
+		o.default = 'rfc5424';
+		o.depends('enabled', '1');
+
+		o = s.option(form.ListValue, 'framing', _('TCP framing'),
+			_('Use line feed for Wazuh. Octet counting is the standard.'));
+		o.value('octet-counting', _('Octet counting (standard)'));
+		o.value('lf', _('Line feed (Wazuh)'));
+		o.default = 'octet-counting';
+		o.depends({ enabled: '1', protocol: 'tcp' });
+		o.depends({ enabled: '1', protocol: 'tls' });
+
 		o = s.option(form.ListValue, 'lan_identifiers', _('LAN addresses'),
 			_('Change LAN addresses before an event leaves the router.'));
 		o.value('none', _('Send as they are'));

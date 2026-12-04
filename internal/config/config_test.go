@@ -143,3 +143,29 @@ func TestInvalidValues(t *testing.T) {
 		}
 	}
 }
+
+func TestSyslogFormatOption(t *testing.T) {
+	c, err := parse(t, "config sink 'syslog'\n\toption enabled '1'\n\toption address 'siem.example.net:514'\n\toption format 'bsd'\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Sinks.Syslog.Format != "bsd" {
+		t.Fatalf("format %q", c.Sinks.Syslog.Format)
+	}
+	if _, err := parse(t, "config sink 'syslog'\n\toption enabled '1'\n\toption address 'h:514'\n\toption format 'cef'\n"); err == nil {
+		t.Fatal("bad format accepted")
+	}
+}
+
+func TestSyslogFramingOption(t *testing.T) {
+	c, err := parse(t, "config sink 'syslog'\n\toption enabled '1'\n\toption address 'siem.example.net:514'\n\toption protocol 'tcp'\n\toption framing 'lf'\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Sinks.Syslog.Framing != "lf" {
+		t.Fatalf("framing %q", c.Sinks.Syslog.Framing)
+	}
+	if _, err := parse(t, "config sink 'syslog'\n\toption enabled '1'\n\toption address 'h:514'\n\toption framing 'cr'\n"); err == nil {
+		t.Fatal("bad framing accepted")
+	}
+}
