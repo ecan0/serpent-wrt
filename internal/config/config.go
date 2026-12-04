@@ -81,7 +81,7 @@ type SyslogConfig struct {
 
 // Default returns the built-in defaults.
 func Default() Config {
-	return Config{
+	c := Config{
 		Enabled:      true,
 		Mode:         "detect",
 		LogLevel:     slog.LevelInfo,
@@ -102,6 +102,8 @@ func Default() Config {
 			Heartbeat: 5 * time.Minute,
 		},
 	}
+	c.Detectors.Refresh = c.Policy.SummaryWindow / 2
+	return c
 }
 
 // Load reads path. A missing section or option keeps its default.
@@ -137,6 +139,8 @@ func FromSections(secs []uci.Section) (Config, error) {
 		}
 		errs = append(errs, p.errs...)
 	}
+	// Continuing detections come twice per summary window.
+	c.Detectors.Refresh = c.Policy.SummaryWindow / 2
 	errs = append(errs, c.validate())
 	return c, errors.Join(errs...)
 }

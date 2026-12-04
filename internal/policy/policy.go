@@ -53,14 +53,16 @@ type key struct {
 }
 
 type window struct {
-	first    analyzer.Detection
-	start    time.Time
-	last     time.Time
-	extra    int // detections after the first
-	ports    map[uint16]bool
-	targets  int
-	feedMask uint32
-	count    int
+	first analyzer.Detection
+	start time.Time
+	last  time.Time
+	extra int // detections after the first
+	// continuing is set when the source stayed active in this window.
+	continuing bool
+	ports      map[uint16]bool
+	targets    int
+	feedMask   uint32
+	count      int
 }
 
 // New returns a Policy. feedNames maps a feed bit mask to feed names.
@@ -96,17 +98,29 @@ func (p *Policy) Handle(d analyzer.Detection) []event.Event {
 	case analyzer.RuleBruteForce:
 		k.port = d.DestinationPort
 	}
-	if w := p.open[k]; w != nil && d.Time.Sub(w.start) < p.cfg.SummaryWindow {
-		w.add(d)
-		return nil
+	var out []event.Event
+	if w := p.open[k]; w != nil {
+		if d.Time.Sub(w.start) < p.cfg.SummaryWindow {
+			w.add(d)
+			return nil
+		}
+		// The window ended before this detection: close it first.
+		if w.extra > 0 {
+			out = append(out, p.summary(w, d.Time))
+		}
+		delete(p.open, k)
 	}
 	if len(p.open) >= maxKeys {
 		p.evictOldest()
 	}
-	w := &window{first: d, start: d.Time, last: d.Time, ports: map[uint16]bool{}}
+	w := &window{first: d, start: d.Time, last: d.Time, ports: map[uint16]bool{}, continuing: d.Continuing}
 	w.merge(d)
 	p.open[k] = w
-	return []event.Event{p.alert(d)}
+	if d.Continuing {
+		// The source was alerted earlier and is still active: no new alert.
+		return out
+	}
+	return append(out, p.alert(d))
 }
 
 // Flush closes the windows that ended at now and returns one summary event
@@ -159,6 +173,9 @@ func (p *Policy) evictOldest() {
 func (w *window) add(d analyzer.Detection) {
 	w.extra++
 	w.last = d.Time
+	if d.Continuing {
+		w.continuing = true
+	}
 	w.merge(d)
 }
 
@@ -207,8 +224,13 @@ func (p *Policy) summary(w *window, now time.Time) event.Event {
 	if names := p.feedNames(w.feedMask); len(names) > 0 && e.Threat != nil && e.Threat.Indicator != nil {
 		e.Threat.Indicator.Provider = strings.Join(names, ",")
 	}
-	e.Message = fmt.Sprintf("summary: %d more %s detection(s) from %s between %s and %s",
-		w.extra, d.Rule, d.Source, start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339))
+	if w.continuing {
+		e.Message = fmt.Sprintf("summary: %s from %s still active: %d more detection(s) between %s and %s",
+			d.Rule, d.Source, w.extra, start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339))
+	} else {
+		e.Message = fmt.Sprintf("summary: %d more %s detection(s) from %s between %s and %s",
+			w.extra, d.Rule, d.Source, start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339))
+	}
 	return e
 }
 

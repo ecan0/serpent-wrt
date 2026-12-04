@@ -178,3 +178,46 @@ func TestUDPRepliesAreNotScans(t *testing.T) {
 		t.Fatalf("UDP scan of high ports: detections %v", rules(got))
 	}
 }
+
+// A source that never pauses for 60 s keeps one key. It gets one detection
+// at the threshold and a continuing detection every Refresh interval.
+func TestContinuousScanRefreshes(t *testing.T) {
+	a := New(DefaultConfig())
+	var dets []Detection
+	// One port every 2 s for 12 minutes, cycling through 30 ports.
+	for i := range 360 {
+		at := time.Duration(i) * 2 * time.Second
+		dets = append(dets, a.Observe(syn("198.51.100.7", "192.0.2.1", 1, 1000+uint16(i%30), at))...)
+	}
+	var alerts, refreshes int
+	for _, d := range dets {
+		if d.Continuing {
+			refreshes++
+			if d.Count == 0 || len(d.Ports) == 0 {
+				t.Fatalf("continuing detection without observations or ports: %+v", d)
+			}
+		} else {
+			alerts++
+		}
+	}
+	if alerts != 1 {
+		t.Fatalf("alerts %d, want 1", alerts)
+	}
+	// 150 s apart over about 700 s: 4 refreshes.
+	if refreshes < 4 || refreshes > 5 {
+		t.Fatalf("continuing detections %d, want 4 or 5", refreshes)
+	}
+}
+
+func TestRefreshOffWhenZero(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Refresh = 0
+	a := New(cfg)
+	for i := range 200 {
+		for _, d := range a.Observe(syn("198.51.100.7", "192.0.2.1", 1, 1000+uint16(i%30), time.Duration(i)*2*time.Second)) {
+			if d.Continuing {
+				t.Fatal("continuing detection with refresh off")
+			}
+		}
+	}
+}

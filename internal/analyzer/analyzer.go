@@ -25,6 +25,10 @@ type Config struct {
 	ExtScan    ExtScanConfig
 	BruteForce BruteForceConfig
 	FeedMatch  FeedMatchConfig
+	// Refresh is the interval of continuing detections for a source that
+	// stays active after its first detection. Zero turns them off. The
+	// daemon sets it to half the summary window.
+	Refresh time.Duration
 }
 
 // ExtScanConfig: one source probes many ports on one inbound destination.
@@ -54,6 +58,7 @@ func DefaultConfig() Config {
 		ExtScan:    ExtScanConfig{Enabled: true, DistinctPorts: 15, Window: time.Minute},
 		BruteForce: BruteForceConfig{Enabled: true, Attempts: 20, DistinctHosts: 5, Window: time.Minute},
 		FeedMatch:  FeedMatchConfig{Enabled: true},
+		Refresh:    150 * time.Second,
 	}
 }
 
@@ -77,6 +82,9 @@ type Detection struct {
 	Targets         int        // distinct destinations (brute_force)
 	Count           int        // distinct ports, attempts, or 1 for a feed match
 	FeedMask        uint32
+	// Continuing is set for a refresh of a source that is still active.
+	// Count is then the observations since the previous detection.
+	Continuing bool
 }
 
 // Analyzer runs the enabled detectors.
@@ -152,11 +160,24 @@ func udpReply(sport, dport uint16) bool {
 func (a *Analyzer) extScan(o sensor.Observation) (Detection, bool) {
 	k := scanKey{o.Source, o.Destination}
 	e := a.scan.add(k, o.DestinationPort, o.Time)
+	if e.fired {
+		obs, ok := e.due(o.Time, a.cfg.Refresh)
+		if !ok {
+			return Detection{}, false
+		}
+		ports := e.keys()
+		slices.Sort(ports)
+		return Detection{
+			Rule: RuleExtScan, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
+			Transport: o.Transport, Source: o.Source, Destination: o.Destination,
+			Ports: ports, Count: obs, FeedMask: o.FeedMask, Continuing: true,
+		}, true
+	}
 	n := e.count()
-	if e.fired || n < a.cfg.ExtScan.DistinctPorts {
+	if n < a.cfg.ExtScan.DistinctPorts {
 		return Detection{}, false
 	}
-	e.fired = true
+	e.fire(o.Time)
 	ports := e.keys()
 	slices.Sort(ports)
 	return Detection{
@@ -169,16 +190,31 @@ func (a *Analyzer) extScan(o sensor.Observation) (Detection, bool) {
 func (a *Analyzer) bruteForce(o sensor.Observation) (Detection, bool) {
 	k := bruteKey{o.Source, o.DestinationPort}
 	e := a.brute.add(k, attempt{o.Destination, o.SourcePort}, o.Time)
-	attempts := e.count()
+	cfg := a.cfg.BruteForce
 	hosts := map[netip.Addr]bool{}
 	for v := range e.values {
 		hosts[v.dst] = true
 	}
-	cfg := a.cfg.BruteForce
-	if e.fired || (attempts < cfg.Attempts && len(hosts) < cfg.DistinctHosts) {
+	if e.fired {
+		obs, ok := e.due(o.Time, a.cfg.Refresh)
+		if !ok {
+			return Detection{}, false
+		}
+		d := Detection{
+			Rule: RuleBruteForce, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
+			Transport: o.Transport, Source: o.Source, DestinationPort: o.DestinationPort,
+			Targets: len(hosts), Count: obs, FeedMask: o.FeedMask, Continuing: true,
+		}
+		if len(hosts) == 1 {
+			d.Destination = o.Destination
+		}
+		return d, true
+	}
+	attempts := e.count()
+	if attempts < cfg.Attempts && len(hosts) < cfg.DistinctHosts {
 		return Detection{}, false
 	}
-	e.fired = true
+	e.fire(o.Time)
 	d := Detection{
 		Rule: RuleBruteForce, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
 		Transport: o.Transport, Source: o.Source, DestinationPort: o.DestinationPort,
@@ -188,6 +224,26 @@ func (a *Analyzer) bruteForce(o sensor.Observation) (Detection, bool) {
 		d.Destination = o.Destination
 	}
 	return d, true
+}
+
+// fire marks the key as detected at now. Continuing detections start from
+// now.
+func (e *entry[V]) fire(now time.Time) {
+	e.fired = true
+	e.lastEmit = now
+	e.obs = 0
+}
+
+// due reports whether a continuing detection is due. When it is, it returns
+// the observations since the last detection and resets the count.
+func (e *entry[V]) due(now time.Time, every time.Duration) (int, bool) {
+	if every <= 0 || now.Sub(e.lastEmit) < every {
+		return 0, false
+	}
+	obs := e.obs
+	e.obs = 0
+	e.lastEmit = now
+	return obs, true
 }
 
 // Prune removes state older than the detector windows.
@@ -206,9 +262,11 @@ type tracker[K comparable, V comparable] struct {
 }
 
 type entry[V comparable] struct {
-	values map[V]time.Time
-	last   time.Time
-	fired  bool // the detection fired; it fires again after the key expires
+	values   map[V]time.Time
+	last     time.Time
+	fired    bool      // the detection fired; it fires again after the key expires
+	lastEmit time.Time // time of the last detection for this key
+	obs      int       // observations since lastEmit
 }
 
 func newTracker[K comparable, V comparable](window time.Duration) *tracker[K, V] {
@@ -233,6 +291,7 @@ func (t *tracker[K, V]) add(k K, v V, now time.Time) *entry[V] {
 		e.values[v] = now
 	}
 	e.last = now
+	e.obs++
 	return e
 }
 

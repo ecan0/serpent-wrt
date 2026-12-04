@@ -214,9 +214,10 @@ The Prometheus export comes in v1.1.
   port below 1024, or from ports 3478, 4500, 5349, 5353, and 19302, to a
   port of 1024 or more. A UDP scan that starts from source port 53 to high
   ports is not detected.
-- A source that keeps scanning without a pause of 60 s makes one alert.
-  A summary needs a later detection from that source. It is written at the
-  end of the 5-minute window that starts with the first alert.
+- A source that keeps scanning gets one alert when it starts. While it stays
+  active, the analyzer sends a continuing detection every half summary window
+  (150 s by default). The policy writes one summary for each 5-minute window,
+  with no new alert. A new alert comes only after a quiet gap of 60 s or more.
 - A device that is deleted and recreated is detached for its absence plus
   about 1 s. serpent logs the removal about 1 s after the device is gone,
   and attaches about 1.0 to 1.2 s after the device returns (measured on

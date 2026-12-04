@@ -44,8 +44,9 @@ All settings are in `/etc/config/serpent`.
 
 - The first detection of a source makes an alert at once. A later detection
   from the same source, in the summary window (5 min), makes one summary
-  event at the end of the window. A source that keeps scanning without a
-  pause of 60 s makes one alert and no summary.
+  event at the end of the window. A source that keeps scanning gets one
+  alert when it starts, then one summary for each 5-minute window while it
+  stays active. A new alert comes only after a quiet gap.
 - Events use ECS field names. They go to `/tmp/serpent/events.json` (in RAM,
   rotated at 1 MiB). Syslog (udp, tcp, or tls) is optional. See
   [contrib/siem](contrib/siem/README.md) for Wazuh examples.

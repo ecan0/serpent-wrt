@@ -138,3 +138,45 @@ func TestBoundedWindows(t *testing.T) {
 		t.Fatalf("%d open windows, limit %d", p.Open(), maxKeys)
 	}
 }
+
+// A source that keeps scanning gets one alert, then one summary per window.
+// A continuing detection that arrives after a window ended starts the next
+// window without an alert.
+func TestContinuousSourceAlertsOnceThenSummaries(t *testing.T) {
+	p := newPolicy(DefaultConfig())
+	var alerts, summaries []event.Event
+	collect := func(evs []event.Event) {
+		for _, e := range evs {
+			if strings.HasPrefix(e.Message, "summary:") {
+				summaries = append(summaries, e)
+			} else {
+				alerts = append(alerts, e)
+			}
+		}
+	}
+	feed := func(at time.Duration, continuing bool) {
+		d := scan("198.51.100.7", at, 22)
+		d.Continuing = continuing
+		collect(p.Handle(d))
+	}
+	feed(0, false)
+	feed(150*time.Second, true)
+	feed(300*time.Second, true) // window 1 ends: its summary comes out, no new alert
+	feed(450*time.Second, true)
+	feed(600*time.Second, true) // window 2 ends
+	collect(p.Flush(t0.Add(900 * time.Second)))
+	if len(alerts) != 1 {
+		t.Fatalf("alerts %d, want 1", len(alerts))
+	}
+	if len(summaries) != 2 {
+		t.Fatalf("summaries %d, want 2", len(summaries))
+	}
+	if !strings.Contains(summaries[0].Message, "still active") {
+		t.Fatalf("message %q", summaries[0].Message)
+	}
+	// After a quiet gap the same source alerts again.
+	feed(2000*time.Second, false)
+	if len(alerts) != 2 {
+		t.Fatalf("no alert after the quiet gap: %d", len(alerts))
+	}
+}
