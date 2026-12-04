@@ -45,7 +45,7 @@ Each message has this format:
 Example (one line):
 
 ```text
-<133>1 2026-12-02T10:00:05.000000Z router serpent 1234 ext_scan - {"@timestamp":"2026-12-02T10:00:05Z","event":{"kind":"alert","category":["network","intrusion_detection"],"action":"ext_scan","severity":3},"rule":{"name":"ext_scan"},"network":{"direction":"inbound","transport":"tcp"},"source":{"ip":"198.51.100.7"},"destination":{"address":"lan-3f9a1c2b"},"observer":{"type":"ids","product":"serpent","version":"0.2.0","hostname":"router"},"serpent":{"count":42,"ports":[22,23,80,443],"targets":1,"window_seconds":60}}
+<133>1 2026-12-02T10:00:05.000000Z router serpent 1234 ext_scan - {"@timestamp":"2026-12-02T10:00:05Z","event":{"kind":"alert","category":["network","intrusion_detection"],"action":"ext_scan","severity":3},"rule":{"name":"ext_scan"},"network":{"direction":"inbound","transport":"tcp"},"source":{"ip":"198.51.100.7"},"destination":{"address":"lan-3f9a1c2b"},"observer":{"type":"ids","product":"serpent","version":"0.2.0","hostname":"router"},"serpent":{"observations":42,"ports":[22,23,80,443],"targets":1,"window_seconds":60}}
 ```
 
 ### Severity
@@ -96,7 +96,8 @@ disconnected, the output health is not OK and shows the last error.
 | `observer.product` | keyword | `serpent` |
 | `observer.version` | keyword | the serpent version |
 | `observer.hostname` | keyword | the router host name |
-| `serpent.count` | long | number of observations in the window |
+| `serpent.count` | long | summary only: number of folded detections after the first |
+| `serpent.observations` | long | number of observations behind the event (ports probed or attempts) |
 | `serpent.ports` | long[] | distinct destination ports (capped) |
 | `serpent.targets` | long | number of distinct destination addresses |
 | `serpent.window_seconds` | long | length of the window |

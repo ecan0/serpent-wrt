@@ -42,7 +42,7 @@ func TestFirstDetectionAlertsAtOnce(t *testing.T) {
 	}
 	e := evs[0]
 	if e.Event.Kind != event.KindAlert || e.Event.Action != "ext_scan" || e.Event.Severity != 3 ||
-		e.Source.IP.String() != "198.51.100.7" || e.Serpent.Count != 3 || len(e.Serpent.Ports) != 3 ||
+		e.Source.IP.String() != "198.51.100.7" || e.Serpent.Observations != 3 || e.Serpent.Count != 0 || len(e.Serpent.Ports) != 3 ||
 		e.Threat.Technique.ID[0] != "T1595" || e.Observer.Hostname != "router" {
 		t.Fatalf("event %+v", e)
 	}
@@ -64,7 +64,7 @@ func TestLaterDetectionsFoldIntoOneSummary(t *testing.T) {
 		t.Fatalf("got %d summaries", len(evs))
 	}
 	s := evs[0]
-	if s.Serpent.Count != 6 || len(s.Serpent.Ports) != 6 || s.Event.Start == nil || !s.Event.End.Equal(t0.Add(4*time.Minute)) ||
+	if s.Serpent.Observations != 6 || s.Serpent.Count != 4 || len(s.Serpent.Ports) != 6 || s.Event.Start == nil || !s.Event.End.Equal(t0.Add(4*time.Minute)) ||
 		!strings.Contains(s.Message, "4 more ext_scan") {
 		t.Fatalf("summary %+v / %q", s.Serpent, s.Message)
 	}

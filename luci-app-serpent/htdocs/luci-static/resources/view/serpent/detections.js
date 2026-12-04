@@ -16,7 +16,7 @@ function portDetails(s) {
 
 /* detectionRows returns the row of one alert, and the details row of a summary. */
 function detectionRows(ev) {
-	const count = ev.serpent && ev.serpent.count;
+	const count = ev.serpent && ev.serpent.observations;
 	let port = ev.destination && ev.destination.port ? String(ev.destination.port) : '-';
 	const rows = [];
 

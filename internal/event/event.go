@@ -95,11 +95,15 @@ type Observer struct {
 // SerpentInfo holds serpent fields that have no ECS equivalent. Summary
 // events use them: one event stands for Count observations in the window.
 type SerpentInfo struct {
-	Count     uint64   `json:"count,omitempty"`
-	Ports     []uint16 `json:"ports,omitempty"`   // distinct destination ports, capped
-	Targets   int      `json:"targets,omitempty"` // distinct destination addresses
-	WindowSec int      `json:"window_seconds,omitempty"`
-	Interface string   `json:"interface,omitempty"`
+	// Count is the number of folded detections in a summary. Alerts leave it out.
+	Count uint64 `json:"count,omitempty"`
+	// Observations is the number of observations behind the event: ports probed
+	// or attempts made, summed over the detections in a summary.
+	Observations uint64   `json:"observations,omitempty"`
+	Ports        []uint16 `json:"ports,omitempty"`   // distinct destination ports, capped
+	Targets      int      `json:"targets,omitempty"` // distinct destination addresses
+	WindowSec    int      `json:"window_seconds,omitempty"`
+	Interface    string   `json:"interface,omitempty"`
 }
 
 // NewObserver returns the observer block for this build.

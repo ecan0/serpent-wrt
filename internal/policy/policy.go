@@ -182,7 +182,7 @@ func (w *window) merge(d analyzer.Detection) {
 func (p *Policy) alert(d analyzer.Detection) event.Event {
 	e := p.base(d, d.Time)
 	e.Serpent = &event.SerpentInfo{
-		Count: uint64(d.Count), Ports: capPorts(d.Ports), Targets: d.Targets,
+		Observations: uint64(d.Count), Ports: capPorts(d.Ports), Targets: d.Targets,
 		WindowSec: int(p.cfg.SummaryWindow / time.Second), Interface: d.Interface,
 	}
 	e.Message = message(d, p.feedNames(d.FeedMask))
@@ -201,7 +201,7 @@ func (p *Policy) summary(w *window, now time.Time) event.Event {
 	}
 	slices.Sort(ports)
 	e.Serpent = &event.SerpentInfo{
-		Count: uint64(w.count), Ports: ports, Targets: w.targets,
+		Count: uint64(w.extra), Observations: uint64(w.count), Ports: ports, Targets: w.targets,
 		WindowSec: int(p.cfg.SummaryWindow / time.Second), Interface: d.Interface,
 	}
 	if names := p.feedNames(w.feedMask); len(names) > 0 && e.Threat != nil && e.Threat.Indicator != nil {
