@@ -120,13 +120,13 @@ test:
 
 ## test-bpf: T1 eBPF program tests and attach tests (runs the tests as root)
 test-bpf:
-	$(GO) test -exec sudo -count=1 ./internal/bpf ./internal/sensor ./internal/selftest
+	$(GO) test -exec "sudo -n" -count=1 ./internal/bpf ./internal/sensor ./internal/selftest
 
 ## test-t2: daemon scenarios in network namespaces (runs as root; needs ip and nft)
 test-t2:
 	CGO_ENABLED=0 $(GO) build -o out/serpent-t2 ./cmd/serpent
 	$(GO) test -c -tags t2 -o out/t2.test ./test/t2
-	sudo SERPENT_BIN=$(CURDIR)/out/serpent-t2 out/t2.test -test.v -test.count=1
+	sudo -n env SERPENT_BIN=$(CURDIR)/out/serpent-t2 out/t2.test -test.v -test.count=1
 
 ## lint: formatting, vet, golangci-lint, and shellcheck
 lint:
