@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: updated 2026-12-02. Dates are targets and can change.
+Status: updated 2026-12-05. Dates are targets and can change.
 
 serpent replaces `serpent-wrt` v0.x. The v0.x line ended at `v0.7.0`. Its code
 and releases stay read-only in
@@ -29,13 +29,31 @@ Tests of v0.6.0 found these limits in the conntrack-based sensor:
 | --- | --- | --- |
 | `v0.1.0` | Dec 13, 2026 | eBPF WAN ingress program, Go loader, ring buffer source, UCI configuration, `serpent doctor` basics |
 | `v0.2.0` | Dec 20, 2026 | `ext_scan`, `brute_force`, `feed_match`; LAN hook for outbound feed matches; feed fetcher; summaries per source and window; JSON (ECS) log and syslog; CGNAT notice |
-| `v0.3.0` | Dec 27, 2026 | `.apk` packages for aarch64 and x86_64; `luci-app-serpent` status and settings; optional block (off by default); `serpent selftest`, `serpent audit`, ubus status; OpenWrt VM replay in CI |
-| `v1.0.0-rc.N` | Jan 1 to 6, 2027 | Release candidates. Release blockers only. |
+| `v0.3.0` | Dec 5, 2026 | `.apk` packages for aarch64 and x86_64; `luci-app-serpent` status and settings; `serpent selftest`, `serpent audit`, ubus status; signed package feed |
+| `v0.4.0` | Dec 5, 2026 | One alert, then one summary for each window, for a continuous scan; syslog format and framing options; ucode rpcd plugin that reads status in process; LuCI translation template |
+| `v0.5.0` | Dec 18, 2026 | Detection coverage: results against a suite of attack techniques and benign traffic, detector fixes from those results, a list of attacks serpent does not detect, and a detection coverage document |
+| `v0.6.0` | Dec 20, 2026 | Public beta for user acceptance tests: install guide, supported hardware list, issue templates, privacy statement, soak test on a hardware router |
+| `v1.0.0-rc.N` | Jan 1 to 6, 2027 | Release candidates. Release blockers only. Bugs from the public beta are fixed before the first candidate. |
 | `v1.0.0` | Jan 7, 2027 | First stable release |
 | `v1.1` | Q1 2027 | Prometheus `/metrics`, conntrack source for targets without eBPF, IPv6 cases in the VM replay, signed and attested release assets |
 | `v1.2` | Q1 2027 | Webhook and OTLP sinks, container image, measured evaluation on hardware |
 
 After `v1.0.0`, serpent is offered to the `openwrt/packages` feed.
+
+### Research
+
+These topics are manual research. Each one ends with a short note and a
+decision: add it to a later release, or drop it. None of them blocks `v1.0.0`.
+
+- TLS client fingerprints (JA3, JA4) and SSH client fingerprints (HASSH)
+- Slow and distributed scan detection
+- UDP and ICMP scan detection
+- DNS tunneling and generated-domain detection
+- Beacon timing analysis
+- Decoy ports and tarpits on the router
+- Passive device fingerprints, and the traces that attack tools leave
+- How autonomous agents scan, and how to detect them
+- The effect of QUIC, ECH, and encrypted DNS on what a router can see
 
 ### v1.0.0 Exit Criteria
 
@@ -56,7 +74,7 @@ After `v1.0.0`, serpent is offered to the `openwrt/packages` feed.
 | T0 Go unit and replay tests | each commit | detector logic |
 | T1 eBPF program tests (`BPF_PROG_TEST_RUN`) | each commit | kernel program logic |
 | T2 network-namespace matrix | each pull request | packet visibility and detection |
-| T3 OpenWrt VM replay | runtime and packaging changes | OpenWrt behavior, install, upgrade, rollback |
+| T3 OpenWrt VM replay (run by hand, not in CI) | runtime and packaging changes | OpenWrt behavior, install, upgrade, rollback |
 | T4 full lab and hardware router | optional before a release | visibility with flow offload |
 | T5 300 s resource test on hardware | each release | CPU and memory on a router |
 
