@@ -77,6 +77,7 @@ needs no clang.
 | `make test` | Unit tests (T0) |
 | `make test-bpf` | eBPF program and attach tests (T1). They run as root through `sudo`. |
 | `make test-rpcd` | rpcd ucode plugin tests, run in an OpenWrt rootfs container (needs podman) |
+| `make pot` | Rewrite the LuCI translation template `luci-app-serpent/po/templates/serpent.pot` |
 | `make lint` | gofmt, go vet, golangci-lint, shellcheck |
 | `make generate` | Rebuild the eBPF object from `bpf/` (needs clang, llvm-strip, and libbpf headers) |
 

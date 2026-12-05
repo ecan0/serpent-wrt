@@ -22,6 +22,14 @@ The ACL group `luci-app-serpent` is in the `serpent` package, at
   helpers for the views.
 - `htdocs/luci-static/resources/view/serpent/`: the four pages.
 
+## Translations
+
+`po/templates/serpent.pot` lists every text in the pages and the menu. Write
+each text as `_('text')` with a single-quoted literal. After you change a
+text, run `make pot`. CI fails when the template is out of date. Translators
+copy the template to `po/<language>/serpent.po`. The package does not ship
+`po/`.
+
 ## Checks
 
 - `node --check` on each JS file.

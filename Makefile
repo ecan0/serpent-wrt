@@ -34,7 +34,7 @@ PKG_DIR         := $(abspath $(OUT))/pkg
 CHANNEL         ?= testing
 PAGES_DIR       ?= $(abspath $(OUT))/pages
 
-.PHONY: all generate build size test test-bpf test-rpcd test-t2 lint cross package package-sdk apk-packages repo clean
+.PHONY: all generate build size test test-bpf test-rpcd test-t2 pot pot-check lint cross package package-sdk apk-packages repo clean
 
 all: lint test build
 
@@ -139,11 +139,20 @@ test-t2:
 	sudo -n env SERPENT_BIN=$(CURDIR)/out/serpent-t2 out/t2.test -test.v -test.count=1
 
 ## lint: formatting, vet, golangci-lint, and shellcheck
+## pot: rewrite the LuCI translation template from the JS and menu files
+pot:
+	python3 scripts/mkpot.py
+
+## pot-check: fail when the translation template is out of date
+pot-check:
+	python3 scripts/mkpot.py --check
+
 lint:
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
 	$(GO) vet ./...
 	golangci-lint run ./...
 	shellcheck -s sh openwrt/files/etc/init.d/serpent
+	$(MAKE) pot-check
 
 clean:
 	rm -rf $(OUT)

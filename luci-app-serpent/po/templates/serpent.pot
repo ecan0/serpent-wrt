@@ -1,0 +1,728 @@
+# SPDX-License-Identifier: GPL-2.0
+# Translation template for luci-app-serpent. Made by scripts/mkpot.py.
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+#: htdocs/luci-static/resources/serpent/common.js:47 htdocs/luci-static/resources/view/serpent/settings.js:67
+msgid "External scan"
+msgstr ""
+
+#: htdocs/luci-static/resources/serpent/common.js:48 htdocs/luci-static/resources/view/serpent/settings.js:82
+msgid "Brute-force attempts"
+msgstr ""
+
+#: htdocs/luci-static/resources/serpent/common.js:49 htdocs/luci-static/resources/view/serpent/settings.js:101
+msgid "Feed match"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:7 htdocs/luci-static/resources/view/serpent/status.js:260
+msgid "OK"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:8
+msgid "Warning"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:9
+msgid "Info"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:13 htdocs/luci-static/resources/view/serpent/status.js:258
+msgid "Check"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:13 root/usr/share/luci/menu.d/luci-app-serpent.json:admin/services/serpent/status
+msgid "Status"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:13 htdocs/luci-static/resources/view/serpent/status.js:258
+msgid "Detail"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:32
+msgid "Cannot run the audit: "
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:37
+msgid "Checks the router setup for serpent. Each row shows OK, Warning, or Info, with the detail."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/audit.js:39
+msgid "Run audit again"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:10
+msgid "Ports"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:11
+msgid "Destination addresses"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:12
+msgid "Window"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:12
+msgid "seconds"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:13
+msgid "Interface"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:24 htdocs/luci-static/resources/view/serpent/detections.js:32
+msgid "Show ports"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:32
+msgid "Hide ports"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:35
+msgid "observations"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:61
+#, javascript-format
+msgid "No detections in the last %s log entries."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:66 htdocs/luci-static/resources/view/serpent/status.js:223
+msgid "Time"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:66 htdocs/luci-static/resources/view/serpent/status.js:223
+msgid "Rule"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:66 htdocs/luci-static/resources/view/serpent/status.js:223
+msgid "Source"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:66
+msgid "Destination"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:66
+msgid "Port or count"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:66 htdocs/luci-static/resources/view/serpent/status.js:223
+msgid "Reason"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:83
+msgid "Cannot read the detections: "
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:88
+msgid "Alerts and summaries, newest first. Each row shows the reason. A summary counts the observations in its window; use Show ports for the ports."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/detections.js:90
+msgid "Refresh"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:8
+msgid "Spamhaus DROP (IPv4)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:9 htdocs/luci-static/resources/view/serpent/settings.js:11
+msgid "Free use. Credit The Spamhaus Project and keep its date and copyright text with the data. Fetch at most once per hour. Terms: https://www.spamhaus.org/drop/terms/"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:10
+msgid "Spamhaus DROP (IPv6)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:12
+msgid "abuse.ch Feodo Tracker"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:13
+msgid "CC0, under the abuse.ch fair use principles. Terms: https://abuse.ch/terms-of-use/"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:14
+msgid "FireHOL level1"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:15
+msgid "An aggregate of other lists. The terms of each upstream list apply. Terms: https://iplists.firehol.org/"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:31 root/usr/share/luci/menu.d/luci-app-serpent.json:admin/services/serpent
+msgid "serpent"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:32
+msgid "Set the sensor, the detectors, the feeds, and the syslog output. Every feed is off until you turn it on."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:34
+msgid "General"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:36 htdocs/luci-static/resources/view/serpent/settings.js:70 htdocs/luci-static/resources/view/serpent/settings.js:85 htdocs/luci-static/resources/view/serpent/settings.js:104 htdocs/luci-static/resources/view/serpent/settings.js:123 htdocs/luci-static/resources/view/serpent/settings.js:131
+msgid "Enabled"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:36
+msgid "Run the sensor daemon."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:40
+msgid "Log level"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:44
+msgid "WAN zone"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:45
+msgid "Firewall zone whose devices get the inbound sensor. A device list below overrides it."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:50
+msgid "WAN devices"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:51
+msgid "Network devices to attach to. Use this when the WAN zone does not match the device."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:55
+msgid "LAN zone"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:56
+msgid "Firewall zone for outbound feed matches. Leave empty to turn off the LAN check."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:62
+msgid "LAN devices"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:63
+msgid "Network devices for outbound feed matches. A device list overrides the LAN zone."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:68
+msgid "An alert when one source hits many ports in the window."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:74
+msgid "Distinct ports"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:74
+msgid "Ports that one source must hit in the window. Minimum 2."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:78 htdocs/luci-static/resources/view/serpent/settings.js:97
+msgid "Window (seconds)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:83
+msgid "An alert when one source makes many attempts to one port, or tries the same port on several hosts, in the window."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:89
+msgid "Attempts"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:89
+msgid "Attempts from one source in the window. Minimum 2."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:93
+msgid "Distinct hosts"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:93
+msgid "Hosts that one source must reach in the window. Minimum 2."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:102
+msgid "An alert when a source or a destination is in a loaded feed."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:108
+msgid "Summaries"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:109
+msgid "The first detection of a source makes an alert at once. Later detections in the window make one summary at its end."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:111
+msgid "Summary window (seconds)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:115
+msgid "Suppressed sources"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:116
+msgid "Addresses that never make an event, for example a monitoring service."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:123
+msgid "Load this list. Off by default."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:128
+msgid "Syslog output"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:129
+msgid "Send events to a SIEM over syslog. Off by default."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:135
+msgid "Protocol"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:135
+msgid "udp, tcp, or tls."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:140
+msgid "Address"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:140
+msgid "Host and port of the syslog server."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:145
+msgid "CA file"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:146
+msgid "PEM file with the CA certificates for tls. Leave empty to use the system roots."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:151
+msgid "Facility"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:156
+msgid "Message format"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:157
+msgid "Use BSD for Wazuh. It reads the program name in the header."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:158
+msgid "RFC 5424 (standard)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:159
+msgid "BSD (Wazuh)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:163
+msgid "TCP framing"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:164
+msgid "Use line feed for Wazuh. Octet counting is the standard."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:165
+msgid "Octet counting (standard)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:166
+msgid "Line feed (Wazuh)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:171
+msgid "LAN addresses"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:172
+msgid "Change LAN addresses before an event leaves the router."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:173
+msgid "Send as they are"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:174
+msgid "Remove"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:175
+msgid "Send a keyed hash"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:12
+msgid "Packets"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:13
+msgid "IPv4 packets"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:14
+msgid "IPv6 packets"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:15
+msgid "Other packets"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:16
+msgid "Fragments"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:17
+msgid "Parse errors"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:18
+msgid "Events to user space"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:19
+msgid "Ring buffer drops"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:20
+msgid "Rate limited"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:21
+msgid "Global cap hits"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:22
+msgid "Feed hits"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:26
+msgid "Observations"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:27
+msgid "Observations dropped"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:28 root/usr/share/luci/menu.d/luci-app-serpent.json:admin/services/serpent/detections
+msgid "Detections"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:29
+msgid "Events"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:30
+msgid "Suppressed"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:31
+msgid "Open windows"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:32
+msgid "Tracked keys"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:33
+msgid "Feed entries"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:44
+msgid "Daemon not running"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:47
+msgid "serpent did not answer."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:48
+msgid "Start the service with /etc/init.d/serpent start."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:57 htdocs/luci-static/resources/view/serpent/status.js:73
+msgid "not attached"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:58
+msgid "No WAN device is set."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:61
+msgid "Sensor not attached to WAN"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:65
+msgid "Check the WAN zone and the device list in Settings, then save."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:73
+msgid "LAN device"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:74
+msgid "Check the LAN device list in Settings."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:81
+#, javascript-format
+msgid "The ring buffer dropped %s events."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:82
+msgid "Check the router load. The count stops rising when the load falls."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:87
+#, javascript-format
+msgid "%s packets could not be parsed."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:88
+msgid "Restart serpent if the count keeps rising."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:93
+#, javascript-format
+msgid "%s observations were dropped."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:94
+msgid "Check the router load."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:101
+#, javascript-format
+msgid "Feed %s did not update: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:102
+msgid "Check the router internet access. The last good list stays loaded."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:107
+#, javascript-format
+msgid "Feed %s waits for a valid clock."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:108
+msgid "Set the router clock, for example with NTP."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:116
+#, javascript-format
+msgid "Output %s failed: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:116
+msgid "unknown error"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:117
+msgid "Check the output settings. Syslog settings are in Settings."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:122
+#, javascript-format
+msgid "Output %s dropped %s events."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:123
+msgid "Check the output path. Syslog settings are in Settings."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:128
+msgid "Degraded"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:129
+msgid "Sensor active"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:135
+msgid "Detect only"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:136
+msgid "Blocking is not available in this version. serpent only reports detections."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:139
+msgid "Version"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:139
+msgid "started"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:142 htdocs/luci-static/resources/view/serpent/status.js:158
+msgid "Action:"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:144
+msgid "Health"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:151
+msgid "Internet scans cannot reach this router. Detections show LAN and VPN activity only."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:156
+msgid "No feed loaded. Feed matches are off."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:159
+msgid "enable a feed in Settings"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:169
+msgid "Counters"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:170 htdocs/luci-static/resources/view/serpent/status.js:173
+msgid "Counter"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:170 htdocs/luci-static/resources/view/serpent/status.js:173
+msgid "Value"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:172
+msgid "Pipeline"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:180
+msgid "Devices"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:181
+msgid "Device"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:181
+msgid "Role"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:181 htdocs/luci-static/resources/view/serpent/status.js:198
+msgid "State"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:181
+msgid "Error"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:184
+msgid "Attached"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:184
+msgid "Not attached"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:193 htdocs/luci-static/resources/view/serpent/status.js:197
+msgid "Feeds"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:194
+msgid "No feed is enabled."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:198
+msgid "Feed"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:198
+msgid "Entries"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:198
+msgid "Last update"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:201 htdocs/luci-static/resources/view/serpent/status.js:256 htdocs/luci-static/resources/view/serpent/status.js:260
+msgid "Failed"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:203
+msgid "Waiting for clock"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:205
+msgid "From cache"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:207
+msgid "Loaded"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:211
+msgid "never"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:221
+msgid "Recent detections"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:229
+msgid "No detections yet."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:230
+msgid "All detections"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:252
+msgid "Run selftest"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:256
+msgid "One check failed. Fix it and run the selftest again."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:257
+msgid "Passed"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:257
+msgid "All checks passed."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:258
+msgid "Result"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:267
+msgid "Running selftest."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:270
+msgid "The selftest did not run: "
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:275
+msgid "Selftest"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:276
+msgid "Runs crafted packets through the kernel program. It does not attach to a device or send traffic."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:295
+msgid "Cannot read the sensor status: "
+msgstr ""
+
+#: root/usr/share/luci/menu.d/luci-app-serpent.json:admin/services/serpent/audit
+msgid "Audit"
+msgstr ""
+
+#: root/usr/share/luci/menu.d/luci-app-serpent.json:admin/services/serpent/settings
+msgid "Settings"
+msgstr ""

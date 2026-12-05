@@ -38,6 +38,8 @@ jobs:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
       - name: shellcheck
         run: shellcheck -s sh openwrt/files/etc/init.d/serpent
+      - name: LuCI translation template is current
+        run: make pot-check
 
   test:
     name: T0 unit tests
