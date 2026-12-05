@@ -11,6 +11,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +28,9 @@ type fixture struct {
 	driver string
 	dir    string
 	events string
+	// statusAddr is the host:port the status method reads. Empty means a
+	// closed port.
+	statusAddr string
 }
 
 // newFixture writes a stub serpent binary with the given shell body into a
@@ -53,6 +58,8 @@ func newFixture(t *testing.T, serpentBody string) *fixture {
 		driver: driver,
 		dir:    dir,
 		events: filepath.Join(dir, "events.json"),
+		// Port 1 on loopback refuses connections.
+		statusAddr: "127.0.0.1:1",
 	}
 }
 
@@ -74,6 +81,7 @@ func (f *fixture) call(method, args string) (string, error) {
 		"ARGS="+args,
 		"SERPENT_BIN="+filepath.Join(f.dir, "serpent"),
 		"SERPENT_EVENTS="+f.events,
+		"SERPENT_STATUS_ADDR="+f.statusAddr,
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -142,8 +150,28 @@ func TestList(t *testing.T) {
 	}
 }
 
+// serveStatus starts a loopback HTTP server that answers every request with
+// code and body. It points the fixture's status method at it.
+func (f *fixture) serveStatus(t *testing.T, code int, body string) {
+	t.Helper()
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.Method + " " + r.URL.Path
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(func() {
+		srv.Close()
+		if gotPath != "" && gotPath != "GET /status" {
+			t.Errorf("plugin sent %q, want GET /status", gotPath)
+		}
+	})
+	f.statusAddr = strings.TrimPrefix(srv.URL, "http://")
+}
+
 func TestStatusPassesDaemonObject(t *testing.T) {
-	f := newFixture(t, `echo '{"running":true,"version":"0.3.0","feeds":{"enabled":false}}'`+"\n")
+	f := newFixture(t, "exit 9\n") // the plugin must not run the binary
+	f.serveStatus(t, 200, `{"running":true,"version":"0.3.0","feeds":{"enabled":false}}`+"\n")
 	out, err := f.call("status", "{}")
 	if err != nil {
 		t.Fatal(err)
@@ -160,18 +188,47 @@ func TestStatusPassesDaemonObject(t *testing.T) {
 }
 
 func TestStatusDaemonDown(t *testing.T) {
-	f := newFixture(t, "echo 'serpent: daemon not reachable: \"connection refused\"' >&2\nexit 1\n")
+	f := newFixture(t, "")
 	out, err := f.call("status", "{}")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("status (daemon down): %s", strings.TrimSpace(out))
-	want := map[string]any{
-		"running": false,
-		"error":   `serpent: daemon not reachable: "connection refused"`,
+	got := decodeObject(t, out)
+	if got["running"] != false {
+		t.Errorf("running = %v, want false", got["running"])
 	}
-	if got := decodeObject(t, out); !reflect.DeepEqual(got, want) {
-		t.Errorf("status = %v, want %v", got, want)
+	if msg, _ := got["error"].(string); !strings.HasPrefix(msg, "serpent: daemon not reachable") {
+		t.Errorf("error = %q, want a daemon not reachable message", msg)
+	}
+}
+
+func TestStatusBadReply(t *testing.T) {
+	cases := []struct {
+		name string
+		code int
+		body string
+	}{
+		{"HTTP error", 500, "oops"},
+		{"not JSON", 200, "not json"},
+		{"JSON array", 200, "[1,2]"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, "")
+			f.serveStatus(t, tc.code, tc.body)
+			out, err := f.call("status", "{}")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := decodeObject(t, out)
+			if got["running"] != false {
+				t.Errorf("status = %v, want running false", got)
+			}
+			if msg, _ := got["error"].(string); !strings.HasPrefix(msg, "serpent: daemon not reachable") {
+				t.Errorf("error = %q, want a daemon not reachable message", msg)
+			}
+		})
 	}
 }
 
@@ -283,18 +340,6 @@ func assertStatusCode(t *testing.T, f *fixture, method string) {
 	}
 }
 
-func TestStatusNotJSON(t *testing.T) {
-	f := newFixture(t, "echo 'not json'\n")
-	out, err := f.call("status", "{}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]any{"running": false, "error": "not json"}
-	if got := decodeObject(t, out); !reflect.DeepEqual(got, want) {
-		t.Errorf("status = %v, want %v", got, want)
-	}
-}
-
 func TestDoctorNotJSON(t *testing.T) {
 	f := newFixture(t, "echo 'not json'\n")
 	assertStatusCode(t, f, "doctor")
@@ -368,12 +413,12 @@ func TestEventsMissingFile(t *testing.T) {
 // TestSampleOutputs logs one output of each method, for `go test -v`.
 func TestSampleOutputs(t *testing.T) {
 	f := newFixture(t, `case "$1" in
-status) echo '{"running":true,"version":"0.3.0"}' ;;
 doctor) echo '[{"name":"kernel","status":"ok","detail":"6.12"}]' ;;
 audit) echo '[{"name":"cgnat","status":"ok","detail":"none"}]' ;;
 selftest) echo '[{"name":"tcx","status":"ok","detail":"attached"}]' ;;
 esac
 `)
+	f.serveStatus(t, 200, `{"running":true,"version":"0.3.0"}`)
 	writeEvents(t, f.events, 3)
 	for _, method := range []string{"status", "doctor", "audit", "selftest"} {
 		out, err := f.call(method, "{}")

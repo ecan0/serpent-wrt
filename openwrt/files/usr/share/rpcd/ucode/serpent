@@ -10,9 +10,16 @@
 'use strict';
 
 import { popen, readfile } from 'fs';
+import { cursor } from 'uci';
+import * as socket from 'socket';
 
 const bin = getenv('SERPENT_BIN') ?? '/usr/sbin/serpent';
 const events_path = getenv('SERPENT_EVENTS') ?? '/tmp/serpent/events.json';
+
+// The daemon status API listens on the loopback address in the UCI option
+// status_listen. SERPENT_STATUS_ADDR overrides it. The tests use that.
+const default_status_addr = '127.0.0.1:9737';
+const status_timeout_ms = 3000;
 
 // ubus status code for a failed call. rpcd shows "Unknown error".
 const STATUS_UNKNOWN_ERROR = 7;
@@ -47,6 +54,81 @@ function run(args, merge) {
 	return { out, rc };
 }
 
+// status_addr returns the host:port of the daemon status API.
+function status_addr() {
+	const env = getenv('SERPENT_STATUS_ADDR');
+	if (env)
+		return env;
+
+	return cursor().get('serpent', 'main', 'status_listen') ?? default_status_addr;
+}
+
+// read_reply sends the request on sock and reads until the daemon closes the
+// connection. It returns { raw } or { error }.
+function read_reply(sock, addr) {
+	let raw = '';
+
+	try {
+		sock.send(`GET /status HTTP/1.0\r\nHost: ${addr}\r\nConnection: close\r\n\r\n`);
+
+		for (;;) {
+			const ready = socket.poll(status_timeout_ms, [ sock, socket.POLLIN ]);
+			if (!length(ready) || !length(ready[0]))
+				return { error: `serpent: daemon not reachable: timeout from ${addr}` };
+
+			const chunk = sock.recv(65536);
+			if (!chunk || !length(chunk))
+				break;
+
+			raw += chunk;
+		}
+	}
+	catch (e) {
+		return { error: `serpent: daemon not reachable: ${e}` };
+	}
+
+	return { raw };
+}
+
+// fetch_status reads GET /status from the daemon. It returns the decoded
+// report, or { error } with the reason. It starts no process.
+function fetch_status(addr) {
+	// addr is host:port, or [host]:port for IPv6.
+	const hp = match(addr, /^\[?([^\]]+)\]?:([0-9]+)$/);
+	if (!hp)
+		return { error: `serpent: daemon not reachable: bad address ${addr}` };
+
+	let sock;
+	try {
+		sock = socket.connect(hp[1], hp[2]);
+	}
+	catch (e) {
+		sock = null;
+	}
+	if (!sock)
+		return { error: `serpent: daemon not reachable: cannot connect to ${addr}` };
+
+	const got = read_reply(sock, addr);
+	sock.close();
+	if (got.error)
+		return got;
+
+	const raw = got.raw;
+	const split_at = index(raw, '\r\n\r\n');
+	const head = split_at < 0 ? raw : substr(raw, 0, split_at);
+	const body = split_at < 0 ? '' : substr(raw, split_at + 4);
+	const code = match(head, /^HTTP\/1\.[01] ([0-9]+)/)?.[1];
+
+	if (code != '200')
+		return { error: `serpent: daemon not reachable: status: HTTP ${code ?? '?'}` };
+
+	const report = parse(body);
+	if (type(report) != 'object')
+		return { error: 'serpent: daemon not reachable: status: bad reply' };
+
+	return { report };
+}
+
 // checks runs a subcommand that prints a JSON array of checks. A failed
 // check gives exit status 1; any other non-zero status is an error.
 function checks(args, with_failed) {
@@ -73,13 +155,9 @@ function clamp_limit(v) {
 const methods = {
 	status: {
 		call: function() {
-			const r = run('status', true);
-			const st = r.rc == 0 ? parse(r.out) : null;
+			const r = fetch_status(status_addr());
 
-			if (type(st) == 'object')
-				return st;
-
-			return { running: false, error: trim(r.out) || 'serpent status failed' };
+			return r.report ?? { running: false, error: r.error };
 		}
 	},
 

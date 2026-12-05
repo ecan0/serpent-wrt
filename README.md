@@ -31,7 +31,7 @@ Do not install the legacy daemon and serpent on the same router.
 - OpenWrt 25.12 or later, kernel 6.6 or later with TCX.
 - aarch64 or x86_64 for packages.
 - `ca-bundle` for threat feeds over HTTPS.
-- `rpcd-mod-ucode` and `ucode-mod-fs` for the ubus object (installed as dependencies).
+- `rpcd-mod-ucode` and the ucode modules `fs`, `uci`, and `socket` for the ubus object (installed as dependencies).
 
 ## Detections and outputs
 

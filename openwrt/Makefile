@@ -21,7 +21,7 @@ define Package/serpent
   CATEGORY:=Network
   TITLE:=eBPF TCX ingress sensor (detect only)
   URL:=https://github.com/ecan0/serpent-wrt
-  DEPENDS:=+ca-bundle +rpcd-mod-ucode +ucode-mod-fs
+  DEPENDS:=+ca-bundle +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-socket
 endef
 
 define Package/serpent/description

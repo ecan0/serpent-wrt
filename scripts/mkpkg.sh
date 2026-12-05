@@ -120,7 +120,7 @@ build_serpent() {
 	write_list "$data" serpent
 	write_conffiles "$data" serpent /etc/config/serpent
 
-	make_apk serpent "$arch" "ca-bundle rpcd-mod-ucode ucode-mod-fs" \
+	make_apk serpent "$arch" "ca-bundle rpcd-mod-ucode ucode-mod-fs ucode-mod-uci ucode-mod-socket" \
 		"serpent is a detect-only eBPF sensor. It attaches a TCX ingress program to the router interfaces and writes NDJSON events to /tmp/serpent/events.json. It does not block traffic." \
 		"$data" "$outdir/$arch/serpent-$version-r$RELEASE.apk" "$SCRIPTS"
 }

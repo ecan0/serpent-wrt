@@ -19,7 +19,7 @@ APK_VERSION ?= $(shell if t=$$(git describe --tags --exact-match --match 'v[0-9]
 # the SDK build system (`make package-sdk`).
 OPENWRT_RELEASE ?= 25.12.6
 SDK_IMAGE       ?= ghcr.io/openwrt/sdk:x86-64-$(OPENWRT_RELEASE)
-# Plain OpenWrt rootfs image. `make test-rpcd` installs ucode in it.
+# Plain OpenWrt rootfs image. `make test-rpcd` installs ucode and its modules in it.
 OPENWRT_ROOTFS  ?= docker.io/openwrt/rootfs:x86-64-$(OPENWRT_RELEASE)
 PODMAN          ?= podman
 APK_BIN         := /builder/staging_dir/host/bin/apk
@@ -130,7 +130,7 @@ test-rpcd:
 	CGO_ENABLED=0 $(GO) test -c -o out/rpcd.test ./test/rpcd
 	$(PODMAN) run --rm --user 0:0 --security-opt label=disable --entrypoint sh \
 		-v $(CURDIR):/w:ro -w /w/test/rpcd $(OPENWRT_ROOTFS) \
-		-c 'apk update >/dev/null && apk add ucode ucode-mod-fs >/dev/null && /w/out/rpcd.test -test.v -test.count=1'
+		-c 'apk update >/dev/null && apk add ucode ucode-mod-fs ucode-mod-uci ucode-mod-socket >/dev/null && /w/out/rpcd.test -test.v -test.count=1'
 
 ## test-t2: daemon scenarios in network namespaces (runs as root; needs ip and nft)
 test-t2:
