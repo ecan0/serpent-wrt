@@ -32,8 +32,8 @@ Tests of v0.6.0 found these limits in the conntrack-based sensor:
 | `v0.3.0` | Dec 5, 2026 | `.apk` packages for aarch64 and x86_64; `luci-app-serpent` status and settings; `serpent selftest`, `serpent audit`, ubus status; signed package feed |
 | `v0.4.0` | Dec 5, 2026 | One alert, then one summary for each window, for a continuous scan; syslog format and framing options; ucode rpcd plugin that reads status in process; LuCI translation template |
 | `v0.5.0` | Dec 18, 2026 | Detection coverage: results against a suite of attack techniques and benign traffic, detector fixes from those results, a list of attacks serpent does not detect, and a detection coverage document |
-| `v0.6.0` | Dec 20, 2026 | Public beta for user acceptance tests: install guide, supported hardware list, issue templates, privacy statement, soak test on a hardware router |
-| `v1.0.0-rc.N` | Jan 1 to 6, 2027 | Release candidates. Release blockers only. Bugs from the public beta are fixed before the first candidate. |
+| `v0.6.0` | Dec 20, 2026 | Install guide, supported hardware list, issue templates, privacy statement, soak test on a hardware router |
+| `v1.0.0-rc.N` | Jan 1 to 6, 2027 | Release candidates. Release blockers only. Bugs found in earlier releases are fixed before the first candidate. |
 | `v1.0.0` | Jan 7, 2027 | First stable release |
 | `v1.1` | Q1 2027 | Prometheus `/metrics`, conntrack source for targets without eBPF, IPv6 cases in the VM replay, signed and attested release assets |
 | `v1.2` | Q1 2027 | Webhook and OTLP sinks, container image, measured evaluation on hardware |
