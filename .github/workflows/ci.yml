@@ -166,7 +166,9 @@ jobs:
               mkdir -p /tmp/pkg
               "$apk" extract --allow-untrusted --destination /tmp/pkg "$f"
               cd /tmp/pkg && find . -printf "%M %u:%g %s %p\n" | sort -k4
-              cat lib/apk/packages/serpent.conffiles'
+              cat lib/apk/packages/serpent.conffiles
+              test -f usr/share/rpcd/ucode/serpent
+              test ! -e usr/libexec/rpcd/serpent'
 
   gate:
     name: CI Gate
