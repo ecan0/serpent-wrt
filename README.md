@@ -31,6 +31,7 @@ Do not install the legacy daemon and serpent on the same router.
 - OpenWrt 25.12 or later, kernel 6.6 or later with TCX.
 - aarch64 or x86_64 for packages.
 - `ca-bundle` for threat feeds over HTTPS.
+- `rpcd-mod-ucode` and `ucode-mod-fs` for the ubus object (installed as dependencies).
 
 ## Detections and outputs
 
@@ -75,6 +76,7 @@ needs no clang.
 | `make build` | Static binaries in `out/` for amd64 and arm64 |
 | `make test` | Unit tests (T0) |
 | `make test-bpf` | eBPF program and attach tests (T1). They run as root through `sudo`. |
+| `make test-rpcd` | rpcd ucode plugin tests, run in an OpenWrt rootfs container (needs podman) |
 | `make lint` | gofmt, go vet, golangci-lint, shellcheck |
 | `make generate` | Rebuild the eBPF object from `bpf/` (needs clang, llvm-strip, and libbpf headers) |
 

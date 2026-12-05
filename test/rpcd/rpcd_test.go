@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Package rpcd tests the rpcd exec plugin for the serpent ubus object
-// (openwrt/files/usr/libexec/rpcd/serpent). The tests run the script with sh
-// against stub serpent and jsonfilter binaries. They need no router.
+// Package rpcd tests the rpcd ucode plugin for the serpent ubus object
+// (openwrt/files/usr/share/rpcd/ucode/serpent). The tests load the plugin with
+// ucode through driver.uc, against stub serpent binaries. They need ucode but
+// no router: the tests skip when ucode is not installed. CI runs them in an
+// OpenWrt rootfs container. See `make test-rpcd`.
 package rpcd
 
 import (
@@ -17,36 +19,38 @@ import (
 	"testing"
 )
 
-const scriptRel = "../../openwrt/files/usr/libexec/rpcd/serpent"
-
-// jsonfilterStub prints the raw "limit" value of the JSON object on stdin. It
-// stands in for `jsonfilter -e '@.limit'`.
-const jsonfilterStub = `#!/bin/sh
-sed -n 's/.*"limit"[[:space:]]*:[[:space:]]*"\{0,1\}\([^",}]*\).*/\1/p' | head -n 1
-`
+const pluginRel = "../../openwrt/files/usr/share/rpcd/ucode/serpent"
 
 type fixture struct {
-	script string
+	plugin string
+	driver string
 	dir    string
 	events string
 }
 
-// newFixture writes a stub serpent binary with the given shell body, and a
-// stub jsonfilter, into a temp dir. It returns the fixture for that dir.
+// newFixture writes a stub serpent binary with the given shell body into a
+// temp dir. It returns the fixture for that dir.
 func newFixture(t *testing.T, serpentBody string) *fixture {
 	t.Helper()
+	if _, err := exec.LookPath("ucode"); err != nil {
+		t.Skip("ucode not found")
+	}
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("sh not found")
 	}
-	script, err := filepath.Abs(scriptRel)
+	plugin, err := filepath.Abs(pluginRel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	driver, err := filepath.Abs("driver.uc")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
 	writeExec(t, filepath.Join(dir, "serpent"), "#!/bin/sh\n"+serpentBody)
-	writeExec(t, filepath.Join(dir, "jsonfilter"), jsonfilterStub)
 	return &fixture{
-		script: script,
+		plugin: plugin,
+		driver: driver,
 		dir:    dir,
 		events: filepath.Join(dir, "events.json"),
 	}
@@ -59,14 +63,15 @@ func writeExec(t *testing.T, path, body string) {
 	}
 }
 
-// run runs the plugin with args and stdin. It returns stdout. A non-zero exit
-// is an error that carries stderr.
-func (f *fixture) run(stdin string, args ...string) (string, error) {
-	cmd := exec.Command("sh", append([]string{f.script}, args...)...)
-	cmd.Stdin = strings.NewReader(stdin)
+// call runs the plugin method with the JSON arguments args. It returns stdout.
+// A failed run is an error that carries stderr and stdout.
+func (f *fixture) call(method, args string) (string, error) {
+	cmd := exec.Command("ucode", f.driver)
 	// Go keeps the last value of a duplicated key, so these override os.Environ.
 	cmd.Env = append(os.Environ(),
-		"PATH="+f.dir+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"PLUGIN="+f.plugin,
+		"METHOD="+method,
+		"ARGS="+args,
 		"SERPENT_BIN="+filepath.Join(f.dir, "serpent"),
 		"SERPENT_EVENTS="+f.events,
 	)
@@ -74,7 +79,7 @@ func (f *fixture) run(stdin string, args ...string) (string, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return stdout.String(), fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+		return stdout.String(), fmt.Errorf("%w: %s%s", err, strings.TrimSpace(stderr.String()), stdout.String())
 	}
 	return stdout.String(), nil
 }
@@ -120,7 +125,7 @@ func eventSeqs(t *testing.T, out string) []float64 {
 
 func TestList(t *testing.T) {
 	f := newFixture(t, "")
-	out, err := f.run("", "list")
+	out, err := f.call("list", "{}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +135,7 @@ func TestList(t *testing.T) {
 		"doctor":   map[string]any{},
 		"audit":    map[string]any{},
 		"selftest": map[string]any{},
-		"events":   map[string]any{"limit": float64(32)},
+		"events":   map[string]any{"limit": float64(0)},
 	}
 	if got := decodeObject(t, out); !reflect.DeepEqual(got, want) {
 		t.Errorf("list = %v, want %v", got, want)
@@ -139,7 +144,7 @@ func TestList(t *testing.T) {
 
 func TestStatusPassesDaemonObject(t *testing.T) {
 	f := newFixture(t, `echo '{"running":true,"version":"0.3.0","feeds":{"enabled":false}}'`+"\n")
-	out, err := f.run("", "call", "status")
+	out, err := f.call("status", "{}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +161,7 @@ func TestStatusPassesDaemonObject(t *testing.T) {
 
 func TestStatusDaemonDown(t *testing.T) {
 	f := newFixture(t, "echo 'serpent: daemon not reachable: \"connection refused\"' >&2\nexit 1\n")
-	out, err := f.run("", "call", "status")
+	out, err := f.call("status", "{}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +188,7 @@ func TestDoctor(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, fmt.Sprintf("echo '%s'\nexit %d\n", checks, tc.exit))
-			out, err := f.run("", "call", "doctor")
+			out, err := f.call("doctor", "{}")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -205,15 +210,13 @@ func TestDoctor(t *testing.T) {
 
 func TestDoctorUnexpectedExit(t *testing.T) {
 	f := newFixture(t, "exit 2\n")
-	if _, err := f.run("", "call", "doctor"); err == nil {
-		t.Error("doctor with exit status 2 succeeded, want an error")
-	}
+	assertStatusCode(t, f, "doctor")
 }
 
 func TestAudit(t *testing.T) {
 	const checks = `[{"name":"cgnat","status":"ok","detail":"no carrier-grade NAT address on WAN"},{"name":"upnp","status":"info","detail":"UPnP is off"}]`
 	f := newFixture(t, fmt.Sprintf("[ \"$*\" = \"audit --json\" ] || exit 9\necho '%s'\n", checks))
-	out, err := f.run("", "call", "audit")
+	out, err := f.call("audit", "{}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,9 +232,7 @@ func TestAudit(t *testing.T) {
 
 func TestAuditCannotRun(t *testing.T) {
 	f := newFixture(t, "exit 1\n")
-	if _, err := f.run("", "call", "audit"); err == nil {
-		t.Error("audit that cannot run succeeded, want an error")
-	}
+	assertStatusCode(t, f, "audit")
 }
 
 func TestSelftest(t *testing.T) {
@@ -247,7 +248,7 @@ func TestSelftest(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, fmt.Sprintf("[ \"$*\" = \"selftest --json\" ] || exit 9\necho '%s'\nexit %d\n", checks, tc.exit))
-			out, err := f.run("", "call", "selftest")
+			out, err := f.call("selftest", "{}")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -266,8 +267,50 @@ func TestSelftest(t *testing.T) {
 
 func TestSelftestUnexpectedExit(t *testing.T) {
 	f := newFixture(t, "exit 2\n")
-	if _, err := f.run("", "call", "selftest"); err == nil {
-		t.Error("selftest with exit status 2 succeeded, want an error")
+	assertStatusCode(t, f, "selftest")
+}
+
+// assertStatusCode checks that the method returns the ubus status code for
+// an unknown error, 7, which rpcd reports as a failed call.
+func assertStatusCode(t *testing.T, f *fixture, method string) {
+	t.Helper()
+	out, err := f.call(method, "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := decodeObject(t, out); !reflect.DeepEqual(got, map[string]any{"status_code": float64(7)}) {
+		t.Errorf("%s = %v, want status code 7", method, got)
+	}
+}
+
+func TestStatusNotJSON(t *testing.T) {
+	f := newFixture(t, "echo 'not json'\n")
+	out, err := f.call("status", "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"running": false, "error": "not json"}
+	if got := decodeObject(t, out); !reflect.DeepEqual(got, want) {
+		t.Errorf("status = %v, want %v", got, want)
+	}
+}
+
+func TestDoctorNotJSON(t *testing.T) {
+	f := newFixture(t, "echo 'not json'\n")
+	assertStatusCode(t, f, "doctor")
+}
+
+func TestEventsSkipsBadLines(t *testing.T) {
+	f := newFixture(t, "")
+	if err := os.WriteFile(f.events, []byte("{\"seq\":1}\n\nnot json\n[1,2]\n{\"seq\":2}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.call("events", `{"limit":10}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := eventSeqs(t, out), []float64{1, 2}; !reflect.DeepEqual(got, want) {
+		t.Errorf("seqs = %v, want %v", got, want)
 	}
 }
 
@@ -275,13 +318,12 @@ func TestEventsLimit(t *testing.T) {
 	cases := []struct {
 		name  string
 		total int
-		stdin string
+		args  string
 		want  int
 	}{
 		{"explicit limit", 5, `{"limit":2}`, 2},
 		{"default with few lines", 5, `{}`, 5},
 		{"default is 50", 80, `{}`, 50},
-		{"empty stdin is default", 80, ``, 50},
 		{"not a number is default", 80, `{"limit":"abc"}`, 50},
 		{"negative is default", 80, `{"limit":-3}`, 50},
 		{"zero clamps to 1", 5, `{"limit":0}`, 1},
@@ -292,7 +334,7 @@ func TestEventsLimit(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			writeEvents(t, f.events, tc.total)
-			out, err := f.run(tc.stdin, "call", "events")
+			out, err := f.call("events", tc.args)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -312,7 +354,7 @@ func TestEventsLimit(t *testing.T) {
 
 func TestEventsMissingFile(t *testing.T) {
 	f := newFixture(t, "")
-	out, err := f.run(`{"limit":5}`, "call", "events")
+	out, err := f.call("events", `{"limit":5}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,13 +362,6 @@ func TestEventsMissingFile(t *testing.T) {
 	events, ok := decodeObject(t, out)["events"].([]any)
 	if !ok || len(events) != 0 {
 		t.Errorf("events = %s, want an empty array", out)
-	}
-}
-
-func TestUnknownMethod(t *testing.T) {
-	f := newFixture(t, "")
-	if _, err := f.run("", "call", "reboot"); err == nil {
-		t.Error("unknown method succeeded, want an error")
 	}
 }
 
@@ -340,15 +375,15 @@ selftest) echo '[{"name":"tcx","status":"ok","detail":"attached"}]' ;;
 esac
 `)
 	writeEvents(t, f.events, 3)
-	for _, args := range [][]string{{"call", "status"}, {"call", "doctor"}, {"call", "audit"}, {"call", "selftest"}} {
-		out, err := f.run("", args...)
+	for _, method := range []string{"status", "doctor", "audit", "selftest"} {
+		out, err := f.call(method, "{}")
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Logf("%s: %s", args[1], strings.TrimSpace(out))
+		t.Logf("%s: %s", method, strings.TrimSpace(out))
 		decodeObject(t, out)
 	}
-	out, err := f.run(`{"limit":2}`, "call", "events")
+	out, err := f.call("events", `{"limit":2}`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-2.0
+//
+// rpcd ucode plugin for the ubus object "serpent". rpcd-mod-ucode loads this
+// file at start. It runs the serpent binary for status, doctor, audit, and
+// selftest, and it reads the event log for events.
+//
+// SERPENT_BIN and SERPENT_EVENTS override the default paths. The tests use
+// them.
+
+'use strict';
+
+import { popen, readfile } from 'fs';
+
+const bin = getenv('SERPENT_BIN') ?? '/usr/sbin/serpent';
+const events_path = getenv('SERPENT_EVENTS') ?? '/tmp/serpent/events.json';
+
+// ubus status code for a failed call. rpcd shows "Unknown error".
+const STATUS_UNKNOWN_ERROR = 7;
+
+const default_limit = 50;
+const min_limit = 1;
+const max_limit = 500;
+
+// parse returns the value of the JSON text s, or null if s is not JSON. The
+// built-in json() throws on invalid text, and an uncaught throw fails the call.
+function parse(s) {
+	try {
+		return json(s);
+	}
+	catch (e) {
+		return null;
+	}
+}
+
+function shellquote(s) {
+	return `'${replace(s, "'", "'\\''")}'`;
+}
+
+// run runs the serpent binary with args and returns its output and exit
+// status. With merge, the output includes stderr.
+function run(args, merge) {
+	const p = popen(`${shellquote(bin)} ${args} ${merge ? '2>&1' : '2>/dev/null'}`, 'r');
+	if (!p)
+		return { out: '', rc: -1 };
+	const out = p.read('all') ?? '';
+	const rc = p.close();
+	return { out, rc };
+}
+
+// checks runs a subcommand that prints a JSON array of checks. A failed
+// check gives exit status 1; any other non-zero status is an error.
+function checks(args, with_failed) {
+	const r = run(args, false);
+	if (r.rc != 0 && r.rc != 1)
+		return STATUS_UNKNOWN_ERROR;
+
+	const list = parse(r.out);
+	if (type(list) != 'array')
+		return STATUS_UNKNOWN_ERROR;
+
+	return with_failed ? { checks: list, failed: r.rc == 1 } : { checks: list };
+}
+
+// clamp_limit returns the event count for the call argument: 1 to 500. A
+// missing or negative value gives the default. rpcd has already checked that
+// a given value is an integer.
+function clamp_limit(v) {
+	if (type(v) != 'int' || v < 0)
+		return default_limit;
+	return v < min_limit ? min_limit : v > max_limit ? max_limit : v;
+}
+
+const methods = {
+	status: {
+		call: function() {
+			const r = run('status', true);
+			const st = r.rc == 0 ? parse(r.out) : null;
+
+			if (type(st) == 'object')
+				return st;
+
+			return { running: false, error: trim(r.out) || 'serpent status failed' };
+		}
+	},
+
+	doctor: {
+		call: function() {
+			return checks('doctor --json', true);
+		}
+	},
+
+	audit: {
+		call: function() {
+			const r = run('audit --json', false);
+			if (r.rc != 0)
+				return STATUS_UNKNOWN_ERROR;
+
+			const list = parse(r.out);
+			return type(list) == 'array' ? { checks: list } : STATUS_UNKNOWN_ERROR;
+		}
+	},
+
+	selftest: {
+		call: function() {
+			return checks('selftest --json', true);
+		}
+	},
+
+	events: {
+		args: { limit: 0 },
+		call: function(request) {
+			const limit = clamp_limit(request.args?.limit);
+			const lines = split(readfile(events_path) ?? '', '\n');
+			const out = [];
+
+			// Walk from the end, so a large file costs only the last lines.
+			for (let i = length(lines) - 1; i >= 0 && length(out) < limit; i--) {
+				if (trim(lines[i]) == '')
+					continue;
+
+				const ev = parse(lines[i]);
+				if (type(ev) == 'object')
+					unshift(out, ev);
+			}
+
+			return { events: out };
+		}
+	}
+};
+
+return { serpent: methods };

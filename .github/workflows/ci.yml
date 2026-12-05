@@ -84,6 +84,20 @@ jobs:
       - name: Scan, brute force, feed, and no-alert scenarios (root)
         run: make test-t2
 
+  rpcd:
+    name: rpcd ucode plugin tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Plugin methods against stub binaries (OpenWrt rootfs container with ucode)
+        run: make test-rpcd
+
   generate:
     name: eBPF object compiles and bindings are current
     runs-on: ubuntu-24.04
@@ -157,7 +171,7 @@ jobs:
   gate:
     name: CI Gate
     if: always()
-    needs: [lint, test, bpf, t2, generate, build, package]
+    needs: [lint, test, bpf, rpcd, t2, generate, build, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

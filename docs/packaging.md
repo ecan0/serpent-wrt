@@ -60,7 +60,7 @@ in `mkrepo.sh`. To fix a bad release, tag a new version.
 - `/usr/sbin/serpent` (0755)
 - every file under `openwrt/files/`, with the same path and mode
 - conffile `/etc/config/serpent`, recorded as in OpenWrt's apk recipe
-- dependency: `ca-bundle`
+- dependencies: `ca-bundle`, `rpcd-mod-ucode`, `ucode-mod-fs`
 - install scripts, from `openwrt/install/serpent/`:
   - post-install: reloads rpcd, runs `serpent doctor` and logs each `FAIL` line to syslog, enables and starts serpent
   - post-upgrade: reloads rpcd, runs the same preflight, restarts serpent when it is enabled

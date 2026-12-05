@@ -21,7 +21,7 @@ define Package/serpent
   CATEGORY:=Network
   TITLE:=eBPF TCX ingress sensor (detect only)
   URL:=https://github.com/ecan0/serpent-wrt
-  DEPENDS:=+ca-bundle
+  DEPENDS:=+ca-bundle +rpcd-mod-ucode +ucode-mod-fs
 endef
 
 define Package/serpent/description
@@ -34,7 +34,7 @@ define Package/serpent/conffiles
 /etc/config/serpent
 endef
 
-# rpcd reads exec plugins and ACL files at start. Reload it, so the ubus
+# rpcd reads ucode plugins and ACL files at start. Reload it, so the ubus
 # object "serpent" appears and goes away with the package. An upgrade does
 # not restart the service by itself, so restart it here to run the new binary.
 define Package/serpent/postinst

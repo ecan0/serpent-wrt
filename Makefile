@@ -19,6 +19,9 @@ APK_VERSION ?= $(shell if t=$$(git describe --tags --exact-match --match 'v[0-9]
 # the SDK build system (`make package-sdk`).
 OPENWRT_RELEASE ?= 25.12.6
 SDK_IMAGE       ?= ghcr.io/openwrt/sdk:x86-64-$(OPENWRT_RELEASE)
+# Plain OpenWrt rootfs image. `make test-rpcd` installs ucode in it.
+OPENWRT_ROOTFS  ?= docker.io/openwrt/rootfs:x86-64-$(OPENWRT_RELEASE)
+PODMAN          ?= podman
 APK_BIN         := /builder/staging_dir/host/bin/apk
 # apk architectures of the release packages. Each one needs its binary:
 # x86_64 uses serpent-amd64, the aarch64 architectures use serpent-arm64.
@@ -31,7 +34,7 @@ PKG_DIR         := $(abspath $(OUT))/pkg
 CHANNEL         ?= testing
 PAGES_DIR       ?= $(abspath $(OUT))/pages
 
-.PHONY: all generate build size test test-bpf test-t2 lint cross package package-sdk apk-packages repo clean
+.PHONY: all generate build size test test-bpf test-rpcd test-t2 lint cross package package-sdk apk-packages repo clean
 
 all: lint test build
 
@@ -121,6 +124,13 @@ test:
 ## test-bpf: T1 eBPF program tests and attach tests (runs the tests as root)
 test-bpf:
 	$(GO) test -exec "sudo -n" -count=1 ./internal/bpf ./internal/sensor ./internal/selftest
+
+## test-rpcd: rpcd ucode plugin tests, run in an OpenWrt rootfs container (needs podman)
+test-rpcd:
+	CGO_ENABLED=0 $(GO) test -c -o out/rpcd.test ./test/rpcd
+	$(PODMAN) run --rm --user 0:0 --security-opt label=disable --entrypoint sh \
+		-v $(CURDIR):/w:ro -w /w/test/rpcd $(OPENWRT_ROOTFS) \
+		-c 'apk update >/dev/null && apk add ucode ucode-mod-fs >/dev/null && /w/out/rpcd.test -test.v -test.count=1'
 
 ## test-t2: daemon scenarios in network namespaces (runs as root; needs ip and nft)
 test-t2:
