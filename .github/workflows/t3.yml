@@ -43,7 +43,7 @@ jobs:
           cd "$HOME/t3-replay"
           git fetch --quiet origin
           git checkout --quiet --detach origin/main
-          git log --oneline -1
+          git rev-parse --short HEAD
           test -x scripts/serpent-t3.sh
 
       - name: Run the replay
