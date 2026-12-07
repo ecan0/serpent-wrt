@@ -1,0 +1,62 @@
+name: T3 lab replay
+
+# Manual only. The job runs on a self-hosted runner in a lab network and waits
+# for the owner's approval in the lab-t3 environment. It has no pull request,
+# push, or schedule trigger: do not add one. Anyone who can start code on this
+# runner can reach the lab.
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Package feed channel
+        type: choice
+        options: [testing, stable]
+        default: testing
+      version:
+        description: Package version, for example 0.4.0-r1. Empty installs the newest in the channel.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: t3-lab
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    name: T3 replay
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, homelab, serpent-t3]
+    environment: lab-t3
+    timeout-minutes: 20
+    env:
+      T3_CHANNEL: ${{ inputs.channel }}
+      T3_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Update the replay scripts
+        run: |
+          set -eu
+          echo "T3_EVIDENCE_DIR=$RUNNER_TEMP/t3-evidence" >> "$GITHUB_ENV"
+          cd "$HOME/t3-replay"
+          git fetch --quiet origin
+          git checkout --quiet --detach origin/main
+          git log --oneline -1
+          test -x scripts/serpent-t3.sh
+
+      - name: Run the replay
+        run: |
+          set -eu
+          rm -rf "$T3_EVIDENCE_DIR"
+          "$HOME/t3-replay/scripts/serpent-t3.sh"
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: t3-evidence
+          path: ${{ runner.temp }}/t3-evidence
+          if-no-files-found: warn
+          retention-days: 30
