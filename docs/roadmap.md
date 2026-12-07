@@ -83,6 +83,7 @@ CI runs on GitHub-hosted runners.
 ## Development
 
 - Work happens on `main`. Commits use Conventional Commits.
-- release-please makes the version bumps and the changelog.
+- A tag that starts with `v` starts the release workflow. The owner approves
+  the signing job. The release notes are written by hand.
 - Pre-releases (`v0.x`, `-rc.N`) go to the `testing` package feed. Releases from
   `v1.0.0` go to the `stable` feed.
