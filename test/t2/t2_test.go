@@ -11,7 +11,7 @@
 // the namespaces.
 //
 //	wan ns (attacker)      rtr ns (serpent)             lan ns (client)
-//	11.0.0.2, .10-.14, .66 -- 11.0.0.1 | 192.168.77.1 -- 192.168.77.2
+//	11.0.0.2, .10-.17, .66 -- 11.0.0.1 | 192.168.77.1 -- 192.168.77.2
 //	                          10.99.0.2 -- root ns 10.99.0.1 (feed over HTTPS)
 package t2
 
@@ -37,6 +37,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -58,6 +60,8 @@ const (
 	srcUDPDrop  = "11.0.0.13" // S3b: UDP scan, firewall drops
 	srcNormal   = "11.0.0.14" // S6: normal traffic
 	srcDNS      = "11.0.0.15" // S6: DNS replies to many local ports
+	srcXmas     = "11.0.0.16" // S1b: FIN, NULL, and Xmas probes
+	srcFrag     = "11.0.0.17" // S1c: SYN probes in 8-byte first fragments
 )
 
 // helper is the traffic job that the test binary runs in a namespace.
@@ -69,6 +73,10 @@ type helper struct {
 	Count int    `json:"count"` // connections per port
 	// SrcPort sends UDP from this port, one packet per destination port.
 	SrcPort int `json:"src_port,omitempty"`
+	// Flags are the TCP flags of each raw probe (Proto raw). A probe with
+	// Frag set is only the first fragment of the packet, with 8 bytes of TCP.
+	Flags byte `json:"flags,omitempty"`
+	Frag  bool `json:"frag,omitempty"`
 }
 
 func TestMain(m *testing.M) {
@@ -87,6 +95,13 @@ func TestMain(m *testing.M) {
 // runHelper sends the traffic. Connections are not expected to succeed: the
 // sensor sees the first packet before the firewall.
 func runHelper(h helper) {
+	if h.Proto == "raw" {
+		if err := sendRaw(h); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if h.Proto == "udp" && h.SrcPort != 0 {
 		c, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP(h.From), Port: h.SrcPort})
 		if err != nil {
@@ -128,6 +143,54 @@ func runHelper(h helper) {
 	wg.Wait()
 }
 
+// TCP flag bits for raw probes.
+const (
+	tcpFIN = 0x01
+	tcpSYN = 0x02
+	tcpPSH = 0x08
+	tcpURG = 0x20
+)
+
+// sendRaw sends one hand-made IPv4 TCP probe for each port, as nmap -sF, -sN,
+// -sX, and -f do. The kernel fills the IP checksum. The TCP checksum stays 0:
+// the sensor does not check it.
+func sendRaw(h helper) error {
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_RAW, unix.IPPROTO_RAW)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	src, dst := net.ParseIP(h.From).To4(), net.ParseIP(h.To).To4()
+	var to unix.SockaddrInet4
+	copy(to.Addr[:], dst)
+	for i, p := range h.Ports {
+		tcp := make([]byte, 20)
+		tcp[0], tcp[1] = byte(40000>>8), byte(40000&0xff)
+		tcp[2], tcp[3] = byte(p>>8), byte(p)
+		tcp[12] = 5 << 4
+		tcp[13] = h.Flags
+		tcp[14], tcp[15] = 0x04, 0x00 // window 1024
+		ip := make([]byte, 20)
+		ip[0] = 0x45
+		ip[8] = 64
+		ip[9] = unix.IPPROTO_TCP
+		ip[4], ip[5] = byte((i+1)>>8), byte(i+1) // ID
+		copy(ip[12:16], src)
+		copy(ip[16:20], dst)
+		payload := tcp
+		if h.Frag {
+			payload = tcp[:8]
+			ip[6] = 0x20 // MF, offset 0
+		}
+		pkt := append(ip, payload...)
+		pkt[2], pkt[3] = byte(len(pkt)>>8), byte(len(pkt))
+		if err := unix.Sendto(fd, pkt, 0, &to); err != nil {
+			return fmt.Errorf("port %d: %w", p, err)
+		}
+	}
+	return nil
+}
+
 func run(t *testing.T, args ...string) {
 	t.Helper()
 	if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
@@ -167,7 +230,7 @@ func setupNetwork(t *testing.T) {
 	run(t, "ip", "link", "add", "t2m0", "type", "veth", "peer", "t2m1", "netns", nsRtr)
 	t.Cleanup(func() { _ = exec.Command("ip", "link", "del", "t2m0").Run() })
 
-	for _, a := range []string{"11.0.0.2", srcScan, srcBrute, srcScanDrop, srcUDPDrop, srcNormal, srcDNS, feedAddr} {
+	for _, a := range []string{"11.0.0.2", srcScan, srcBrute, srcScanDrop, srcUDPDrop, srcNormal, srcDNS, srcXmas, srcFrag, feedAddr} {
 		nsRun(t, nsWAN, "ip", "addr", "add", a+"/24", "dev", "t2w0")
 	}
 	nsRun(t, nsRtr, "ip", "addr", "add", routerWAN+"/24", "dev", "t2w1")
@@ -400,6 +463,22 @@ func TestScenarios(t *testing.T) {
 		traffic(t, nsWAN, helper{Proto: "tcp", From: srcScan, To: routerWAN, Ports: ports(1000, 30)})
 		e := waitEvent(t, events, func(e ecs) bool { return e.Source.IP == srcScan })
 		if e.Rule.Name != "ext_scan" || e.Network.Direction != "inbound" || e.Destination.IP != routerWAN {
+			t.Fatalf("%+v", e)
+		}
+	})
+	t.Run("S1b_fin_null_xmas_probes", func(t *testing.T) {
+		traffic(t, nsWAN, helper{Proto: "raw", From: srcXmas, To: routerWAN, Ports: ports(1200, 10), Flags: tcpFIN})
+		traffic(t, nsWAN, helper{Proto: "raw", From: srcXmas, To: routerWAN, Ports: ports(1210, 10)})
+		traffic(t, nsWAN, helper{Proto: "raw", From: srcXmas, To: routerWAN, Ports: ports(1220, 10), Flags: tcpFIN | tcpPSH | tcpURG})
+		e := waitEvent(t, events, func(e ecs) bool { return e.Source.IP == srcXmas })
+		if e.Rule.Name != "ext_scan" || e.Network.Transport != "tcp" {
+			t.Fatalf("%+v", e)
+		}
+	})
+	t.Run("S1c_syn_probes_in_tiny_fragments", func(t *testing.T) {
+		traffic(t, nsWAN, helper{Proto: "raw", From: srcFrag, To: routerWAN, Ports: ports(1300, 30), Flags: tcpSYN, Frag: true})
+		e := waitEvent(t, events, func(e ecs) bool { return e.Source.IP == srcFrag })
+		if e.Rule.Name != "ext_scan" {
 			t.Fatalf("%+v", e)
 		}
 	})
