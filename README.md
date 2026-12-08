@@ -21,6 +21,7 @@ detect-only pre-release with binaries for amd64 and arm64. The target for
 
 - Design: [docs/architecture.md](docs/architecture.md)
 - Roadmap: [docs/roadmap.md](docs/roadmap.md)
+- Detection coverage: [docs/detection-coverage.md](docs/detection-coverage.md)
 
 The legacy code and releases are in
 [`ecan0/serpent-wrt-legacy`](https://github.com/ecan0/serpent-wrt-legacy) (archived).
