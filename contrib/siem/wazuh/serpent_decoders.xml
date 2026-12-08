@@ -15,8 +15,7 @@
 
   The default RFC 5424 format does not work with these decoders. Wazuh
   decodes only the header of an RFC 5424 message, so the JSON body is not
-  read and rules 100211 to 100220 do not fire. See planning/spikes in
-  ecan0/test-wrt-iac for the test.
+  read and rules 100211 to 100220 do not fire. Use the BSD syslog format.
 -->
 
 <decoder name="serpent">
