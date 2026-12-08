@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: updated 2026-12-08. Dates are targets and can change.
+Status: updated 2026-12-08. Dates of releases that are not out yet are targets and can change.
 
 serpent replaces `serpent-wrt` v0.x. The v0.x line ended at `v0.7.0`. Its code
 and releases stay read-only in
@@ -25,12 +25,12 @@ Tests of v0.6.0 found these limits in the conntrack-based sensor:
 
 ## Milestones
 
-| Version | Target | Content |
+| Version | Date | Content |
 | --- | --- | --- |
-| `v0.1.0` | Dec 13, 2026 | eBPF WAN ingress program, Go loader, ring buffer source, UCI configuration, `serpent doctor` basics |
-| `v0.2.0` | Dec 20, 2026 | `ext_scan`, `brute_force`, `feed_match`; LAN hook for outbound feed matches; feed fetcher; summaries per source and window; JSON (ECS) log and syslog; CGNAT notice |
-| `v0.3.0` | Dec 5, 2026 | `.apk` packages for aarch64 and x86_64; `luci-app-serpent` status and settings; `serpent selftest`, `serpent audit`, ubus status; signed package feed |
-| `v0.4.0` | Dec 5, 2026 | One alert, then one summary for each window, for a continuous scan; syslog format and framing options; ucode rpcd plugin that reads status in process; LuCI translation template |
+| `v0.1.0` | Released Dec 2, 2026 | eBPF WAN ingress program, Go loader, ring buffer source, UCI configuration, `serpent doctor` basics |
+| `v0.2.0` | Released Dec 2, 2026 | `ext_scan`, `brute_force`, `feed_match`; LAN hook for outbound feed matches; feed fetcher; summaries per source and window; JSON (ECS) log and syslog; CGNAT notice |
+| `v0.3.0` | Released Dec 3, 2026 | `.apk` packages for aarch64 and x86_64; `luci-app-serpent` status and settings; `serpent selftest`, `serpent audit`, ubus status; signed package feed |
+| `v0.4.0` | Released Dec 5, 2026 | One alert, then one summary for each window, for a continuous scan; syslog format and framing options; ucode rpcd plugin that reads status in process; LuCI translation template |
 | `v0.5.0` | Dec 18, 2026 | Detection coverage: results against a suite of attack techniques and benign traffic, detector fixes from those results, a list of attacks serpent does not detect, and a detection coverage document |
 | `v0.6.0` | Dec 20, 2026 | Install guide, supported hardware list, issue templates, privacy statement, soak test on a hardware router |
 | `v1.0.0-rc.N` | Jan 1 to 6, 2027 | Release candidates. Release blockers only. Bugs found in earlier releases are fixed before the first candidate. |
