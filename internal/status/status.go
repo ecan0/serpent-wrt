@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"runtime"
 	"time"
 
 	"github.com/ecan0/serpent-wrt/internal/feed"
@@ -27,8 +28,36 @@ type Report struct {
 	CGNAT    bool                `json:"cgnat"`
 	Notices  []string            `json:"notices,omitempty"`
 	Pipeline Pipeline            `json:"pipeline"`
+	Runtime  Runtime             `json:"runtime"`
 	Feeds    []feed.SourceHealth `json:"feeds,omitempty"`
 	Sinks    []sink.Health       `json:"sinks,omitempty"`
+}
+
+// Runtime holds the memory figures of the Go runtime, in bytes. HeapAlloc is
+// the live heap plus garbage not yet collected. HeapInuse minus HeapAlloc is
+// slack in used spans. HeapIdle minus HeapReleased is memory that the runtime
+// keeps for reuse and that counts in the process RSS. Sys is all memory that
+// the runtime got from the system.
+type Runtime struct {
+	HeapAlloc    uint64 `json:"heap_alloc"`
+	HeapInuse    uint64 `json:"heap_inuse"`
+	HeapIdle     uint64 `json:"heap_idle"`
+	HeapReleased uint64 `json:"heap_released"`
+	StackInuse   uint64 `json:"stack_inuse"`
+	Sys          uint64 `json:"sys"`
+	NumGC        uint32 `json:"num_gc"`
+	Goroutines   int    `json:"goroutines"`
+}
+
+// ReadRuntime reads the memory figures of this process. It stops the world
+// for a short time, so call it once for each status request.
+func ReadRuntime() Runtime {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return Runtime{
+		HeapAlloc: m.HeapAlloc, HeapInuse: m.HeapInuse, HeapIdle: m.HeapIdle, HeapReleased: m.HeapReleased,
+		StackInuse: m.StackInuse, Sys: m.Sys, NumGC: m.NumGC, Goroutines: runtime.NumGoroutine(),
+	}
 }
 
 // Pipeline counts the work after the kernel program.

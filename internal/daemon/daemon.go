@@ -351,6 +351,7 @@ func (d *Daemon) heartbeat() event.Event {
 func (d *Daemon) Report() status.Report {
 	cfg := d.cur.Load()
 	r := status.Report{Version: d.opt.Version, Mode: cfg.Mode, Started: d.started, Health: d.sensor.Health()}
+	r.Runtime = status.ReadRuntime()
 	d.snapMu.Lock()
 	r.Pipeline = d.snap
 	d.snapMu.Unlock()

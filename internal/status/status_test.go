@@ -49,3 +49,10 @@ func TestServeAndFetch(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadRuntime(t *testing.T) {
+	r := ReadRuntime()
+	if r.HeapAlloc == 0 || r.HeapInuse < r.HeapAlloc || r.Sys < r.HeapInuse || r.Goroutines < 1 {
+		t.Fatalf("implausible runtime figures: %+v", r)
+	}
+}
