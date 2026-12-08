@@ -52,7 +52,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
-      - run: go test -race ./...
+      - run: go test -race -tags nethttpomithttp2 ./...
 
   bpf:
     name: T1 eBPF tests

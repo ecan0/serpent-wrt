@@ -3,13 +3,16 @@
 GO       ?= go
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS  := -s -w -X main.version=$(VERSION)
+# Leave HTTP/2 out of net/http. serpent uses HTTP/1.1 only. This saves about
+# 0.5 MB, and the whole binary stays resident in RSS.
+GOTAGS   := nethttpomithttp2
 OUT      := out
 
 # Static binary size budget in bytes for each package architecture.
-# v0.1.0 measured 8,974,496 (amd64) and 8,323,232 (arm64). Raise a budget
-# only with a reason in the commit message.
-SIZE_BUDGET_amd64 := 10000000
-SIZE_BUDGET_arm64 := 9300000
+# Go 1.26.9 with GOTAGS measured 8,356,002 (amd64) and 7,733,410 (arm64).
+# Raise a budget only with a reason in the commit message.
+SIZE_BUDGET_amd64 := 8700000
+SIZE_BUDGET_arm64 := 8000000
 
 # apk version for the package. v0.3.0 -> 0.3.0. Other commits get the last
 # tag plus the commit count: v0.3.0 with 42 commits -> 0.3.0_git42. apk has
@@ -47,7 +50,7 @@ build: $(OUT)/serpent-amd64 $(OUT)/serpent-arm64
 
 $(OUT)/serpent-%: FORCE
 	@mkdir -p $(OUT)
-	CGO_ENABLED=0 GOOS=linux GOARCH=$* $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $@ ./cmd/serpent
+	CGO_ENABLED=0 GOOS=linux GOARCH=$* $(GO) build -trimpath -tags '$(GOTAGS)' -ldflags '$(LDFLAGS)' -o $@ ./cmd/serpent
 
 ## size: fail when a binary is larger than its budget
 size: build
@@ -119,7 +122,7 @@ package-sdk: build
 
 ## test: T0 unit tests (tests that need root skip)
 test:
-	$(GO) test -race ./...
+	$(GO) test -race -tags '$(GOTAGS)' ./...
 
 ## test-bpf: T1 eBPF program tests and attach tests (runs the tests as root)
 test-bpf:
@@ -134,7 +137,7 @@ test-rpcd:
 
 ## test-t2: daemon scenarios in network namespaces (runs as root; needs ip and nft)
 test-t2:
-	CGO_ENABLED=0 $(GO) build -o out/serpent-t2 ./cmd/serpent
+	CGO_ENABLED=0 $(GO) build -tags '$(GOTAGS)' -o out/serpent-t2 ./cmd/serpent
 	$(GO) test -c -tags t2 -o out/t2.test ./test/t2
 	sudo -n env SERPENT_BIN=$(CURDIR)/out/serpent-t2 out/t2.test -test.v -test.count=1
 
