@@ -141,6 +141,21 @@ func (p *Policy) Flush(now time.Time) []event.Event {
 	return out
 }
 
+// Close ends every open window at now and returns one summary event for each
+// window that had more detections after the first. The daemon calls it when it
+// stops. Each summary has the stop time as its time, not a time in the future.
+func (p *Policy) Close(now time.Time) []event.Event {
+	var out []event.Event
+	for k, w := range p.open {
+		if w.extra > 0 {
+			out = append(out, p.summary(w, now))
+		}
+		delete(p.open, k)
+	}
+	slices.SortFunc(out, func(a, b event.Event) int { return a.Timestamp.Compare(b.Timestamp) })
+	return out
+}
+
 // Open returns the number of open summary windows, for status.
 func (p *Policy) Open() int { return len(p.open) }
 

@@ -208,3 +208,20 @@ func TestBruteForceSweepAlertsOncePerSource(t *testing.T) {
 		t.Fatalf("second source: %d events", len(evs))
 	}
 }
+
+// Close is the flush at stop. It ends young windows too, and each summary has
+// the stop time, not a time in the future.
+func TestCloseStampsSummariesWithTheStopTime(t *testing.T) {
+	p := newPolicy(DefaultConfig())
+	p.Handle(scan("198.51.100.7", 0, 1, 2))
+	p.Handle(scan("198.51.100.7", 10*time.Second, 3))
+	p.Handle(scan("198.51.100.9", 20*time.Second, 4)) // one detection: no summary
+	stop := t0.Add(30 * time.Second)
+	evs := p.Close(stop)
+	if len(evs) != 1 || !evs[0].Timestamp.Equal(stop) || evs[0].Serpent.Count != 1 {
+		t.Fatalf("close %+v", evs)
+	}
+	if p.Open() != 0 {
+		t.Fatalf("%d windows open after close", p.Open())
+	}
+}

@@ -111,6 +111,8 @@ real router is part of `v0.6.0`.
   `brute_force` alert for each port in `v0.4.0`. One agent run gave 342 alerts for one
   source. From `v0.5.0`, a source gets one `brute_force` alert for each summary window.
   The summary lists up to 32 of the ports.
+- In `v0.4.0`, summaries that the daemon wrote when it stopped had a time 5 minutes
+  after the stop. From `v0.5.0`, they have the stop time.
 - The decoy scan gave alerts for the 5 decoys but not for the real source. The cause
   was the firewall of the test namespace: it dropped the sixth new connection of each
   burst. With that limit raised, the scan gives one alert for each of the 6 sources.
