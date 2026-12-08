@@ -95,9 +95,10 @@ func (p *Policy) Handle(d analyzer.Detection) []event.Event {
 		if d.Direction == "outbound" {
 			k.port = d.DestinationPort
 		}
-	case analyzer.RuleBruteForce:
-		k.port = d.DestinationPort
 	}
+	// brute_force and ext_scan key on the source only. A sweep of one port on
+	// several addresses fires brute_force for each port, so a key with the port
+	// gave one alert for each port of a sweep. The summary lists the ports.
 	var out []event.Event
 	if w := p.open[k]; w != nil {
 		if d.Time.Sub(w.start) < p.cfg.SummaryWindow {

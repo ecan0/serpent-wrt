@@ -180,3 +180,31 @@ func TestContinuousSourceAlertsOnceThenSummaries(t *testing.T) {
 		t.Fatalf("no alert after the quiet gap: %d", len(alerts))
 	}
 }
+
+func brute(src string, at time.Duration, port uint16, targets int) analyzer.Detection {
+	return analyzer.Detection{
+		Rule: analyzer.RuleBruteForce, Time: t0.Add(at), Direction: "inbound", Transport: "tcp",
+		Source: netip.MustParseAddr(src), DestinationPort: port, Targets: targets, Count: targets,
+	}
+}
+
+// A sweep of many ports across five addresses fires brute_force for each port.
+// The source must get one alert, and one summary that lists the ports.
+func TestBruteForceSweepAlertsOncePerSource(t *testing.T) {
+	p := newPolicy(DefaultConfig())
+	alerts := 0
+	for i := range 300 {
+		alerts += len(p.Handle(brute("198.51.100.7", time.Duration(i)*100*time.Millisecond, uint16(1+i), 5)))
+	}
+	if alerts != 1 {
+		t.Fatalf("got %d alerts for one sweep, want 1", alerts)
+	}
+	evs := p.Flush(t0.Add(6 * time.Minute))
+	if len(evs) != 1 || evs[0].Serpent.Count != 299 || len(evs[0].Serpent.Ports) != maxSummaryPorts {
+		t.Fatalf("summary %+v", evs)
+	}
+	// A second source still gets its own alert.
+	if evs := p.Handle(brute("198.51.100.8", 7*time.Minute, 22, 5)); len(evs) != 1 {
+		t.Fatalf("second source: %d events", len(evs))
+	}
+}

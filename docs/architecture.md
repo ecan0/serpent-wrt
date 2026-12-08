@@ -235,6 +235,9 @@ The Prometheus export comes in v1.1.
   active, the analyzer sends a continuing detection every half summary window
   (150 s by default). The policy writes one summary for each 5-minute window,
   with no new alert. A new alert comes only after a quiet gap of 60 s or more.
+- The policy keys `ext_scan` and `brute_force` on the source, not on the port. A
+  source that tries many ports on several addresses gets one alert for each summary
+  window, and the summary lists up to 32 ports.
 - A device that is deleted and recreated is detached for its absence plus
   about 1 s. serpent logs the removal about 1 s after the device is gone,
   and attaches about 1.0 to 1.2 s after the device returns (measured on

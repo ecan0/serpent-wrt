@@ -107,8 +107,13 @@ real router is part of `v0.6.0`.
 
 ## Other Observations
 
-- A sweep of many ports across the 5 public addresses of one router gives one
-  `brute_force` alert for each port. One agent run gave 342 alerts for one source.
+- A sweep of many ports across the 5 public addresses of one router gave one
+  `brute_force` alert for each port in `v0.4.0`. One agent run gave 342 alerts for one
+  source. From `v0.5.0`, a source gets one `brute_force` alert for each summary window.
+  The summary lists up to 32 of the ports.
+- The decoy scan gave alerts for the 5 decoys but not for the real source. The cause
+  was the firewall of the test namespace: it dropped the sixth new connection of each
+  burst. With that limit raised, the scan gives one alert for each of the 6 sources.
 - UDP traffic to one port from many source ports gives one observation, so serpent
   does not see UDP password attacks.
 - These items are open in the project tracker.
