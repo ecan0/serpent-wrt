@@ -22,6 +22,10 @@ serpent restarted before each scenario, so one scenario cannot change the alerts
 the next. The suite also sent the alerts to Wazuh through syslog and checked the
 Wazuh rule IDs in `contrib/siem/wazuh/`.
 
+The `v0.5.0` fixes were checked with the same suite on a development build before
+the release. The scan and feed scenarios gave the same results as `v0.4.0`, except
+the four fixed scans, which now give an `ext_scan` alert.
+
 ## Summary
 
 | Area | Scenarios | Detected | Below a limit | Known gap |
@@ -46,8 +50,8 @@ Wazuh rule IDs in `contrib/siem/wazuh/`.
 | Decoy scan, 5 decoys | `nmap -D` | Detected | One alert for each source. |
 | Fast sweep of 5 addresses | `masscan` | Detected | |
 | UDP scan from a high source port | `nmap -sU` | Detected | |
-| FIN, NULL, and Xmas scans | `nmap -sF`, `-sN`, `-sX` | Not detected | Fixed in `v0.5.0`: these probes now count. |
-| SYN scan in 8-byte fragments | `nmap -f` | Not detected | Fixed in `v0.5.0`: a tiny first fragment now counts. |
+| FIN, NULL, and Xmas scans | `nmap -sF`, `-sN`, `-sX` | Not detected | Fixed in `v0.5.0`. Detected after about 1.3 s and 25 packets. |
+| SYN scan in 8-byte fragments | `nmap -f` | Not detected | Fixed in `v0.5.0`. Detected after about 0.4 s and 14 packets. |
 | ACK scan | `nmap -sA` | Not detected | Limit. A bare ACK looks like normal traffic. |
 | UDP scan from a source port below 1024 | `nmap -sU -g 53` | Not detected | Limit. Replies from DNS, NTP, and QUIC servers come from these ports. |
 | Slow scan, one port each 5 s | `nmap --scan-delay 5s` | Not detected | Limit. Fewer than 15 ports in each 60 s window. |
