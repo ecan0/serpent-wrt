@@ -1,13 +1,13 @@
 # Roadmap
 
-Status: updated 2026-12-05. Dates are targets and can change.
+Status: updated 2026-12-08. Dates are targets and can change.
 
 serpent replaces `serpent-wrt` v0.x. The v0.x line ended at `v0.7.0`. Its code
 and releases stay read-only in
 [`ecan0/serpent-wrt-legacy`](https://github.com/ecan0/serpent-wrt-legacy).
 The design is in [architecture.md](architecture.md).
 
-![serpent roadmap: serpent-wrt ended at v0.7.0 and is archived; serpent ships v0.1.0 to v0.3.0 in December 2026 and v1.0.0 on Jan 7, 2027](assets/roadmap.svg)
+![serpent roadmap: serpent-wrt ended at v0.7.0 and is archived; serpent ships v0.1.0 to v0.6.0 in December 2026, release candidates on Jan 1 to 6, 2027, and v1.0.0 on Jan 7, 2027; v1.1 and v1.2 follow in Q1 2027](assets/roadmap.svg)
 
 Edit the diagram source in [assets/roadmap.drawio](assets/roadmap.drawio) with
 draw.io. Export it to SVG with the diagram embedded.
