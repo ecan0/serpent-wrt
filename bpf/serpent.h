@@ -10,6 +10,7 @@ enum event_kind {
 	EVENT_TCP_SYN = 1,   /* TCP SYN without ACK: a new connection attempt */
 	EVENT_UDP_NEW = 2,   /* first UDP packet of a (source, port) tuple in the window */
 	EVENT_FEED = 3,      /* other packet to or from a feed entry, once per tuple and window */
+	EVENT_TCP_PROBE = 4, /* TCP packet with no SYN, ACK or RST, or a tiny first fragment (scan probe, WAN only) */
 };
 
 /* event.direction */

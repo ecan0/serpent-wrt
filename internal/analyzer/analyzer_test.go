@@ -20,6 +20,12 @@ func syn(src, dst string, sport, dport uint16, at time.Duration) sensor.Observat
 	}
 }
 
+func probe(src, dst string, sport, dport uint16, at time.Duration) sensor.Observation {
+	o := syn(src, dst, sport, dport, at)
+	o.Kind = "tcp_probe"
+	return o
+}
+
 func rules(ds []Detection) []string {
 	var out []string
 	for _, d := range ds {
@@ -219,5 +225,27 @@ func TestRefreshOffWhenZero(t *testing.T) {
 				t.Fatal("continuing detection with refresh off")
 			}
 		}
+	}
+}
+
+func TestProbesCountForExtScan(t *testing.T) {
+	a := New(DefaultConfig())
+	var got []Detection
+	for p := range uint16(15) {
+		got = append(got, a.Observe(probe("198.51.100.7", "192.0.2.1", 40000, 1000+p, time.Duration(p)*time.Second))...)
+	}
+	if len(got) != 1 || got[0].Rule != RuleExtScan || got[0].Count != 15 {
+		t.Fatalf("detections %+v", got)
+	}
+}
+
+func TestProbesDoNotCountForBruteForce(t *testing.T) {
+	a := New(DefaultConfig())
+	var got []Detection
+	for i := range uint16(25) {
+		got = append(got, a.Observe(probe("198.51.100.7", "192.0.2.1", 50000+i, 22, time.Duration(i)*time.Second))...)
+	}
+	if len(got) != 0 {
+		t.Fatalf("detections %v", rules(got))
 	}
 }

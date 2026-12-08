@@ -95,9 +95,10 @@ func (p *Policy) Handle(d analyzer.Detection) []event.Event {
 		if d.Direction == "outbound" {
 			k.port = d.DestinationPort
 		}
-	case analyzer.RuleBruteForce:
-		k.port = d.DestinationPort
 	}
+	// brute_force and ext_scan key on the source only. A sweep of one port on
+	// several addresses fires brute_force for each port, so a key with the port
+	// gave one alert for each port of a sweep. The summary lists the ports.
 	var out []event.Event
 	if w := p.open[k]; w != nil {
 		if d.Time.Sub(w.start) < p.cfg.SummaryWindow {
@@ -131,6 +132,21 @@ func (p *Policy) Flush(now time.Time) []event.Event {
 		if now.Sub(w.start) < p.cfg.SummaryWindow {
 			continue
 		}
+		if w.extra > 0 {
+			out = append(out, p.summary(w, now))
+		}
+		delete(p.open, k)
+	}
+	slices.SortFunc(out, func(a, b event.Event) int { return a.Timestamp.Compare(b.Timestamp) })
+	return out
+}
+
+// Close ends every open window at now and returns one summary event for each
+// window that had more detections after the first. The daemon calls it when it
+// stops. Each summary has the stop time as its time, not a time in the future.
+func (p *Policy) Close(now time.Time) []event.Event {
+	var out []event.Event
+	for k, w := range p.open {
 		if w.extra > 0 {
 			out = append(out, p.summary(w, now))
 		}

@@ -180,3 +180,48 @@ func TestContinuousSourceAlertsOnceThenSummaries(t *testing.T) {
 		t.Fatalf("no alert after the quiet gap: %d", len(alerts))
 	}
 }
+
+func brute(src string, at time.Duration, port uint16, targets int) analyzer.Detection {
+	return analyzer.Detection{
+		Rule: analyzer.RuleBruteForce, Time: t0.Add(at), Direction: "inbound", Transport: "tcp",
+		Source: netip.MustParseAddr(src), DestinationPort: port, Targets: targets, Count: targets,
+	}
+}
+
+// A sweep of many ports across five addresses fires brute_force for each port.
+// The source must get one alert, and one summary that lists the ports.
+func TestBruteForceSweepAlertsOncePerSource(t *testing.T) {
+	p := newPolicy(DefaultConfig())
+	alerts := 0
+	for i := range 300 {
+		alerts += len(p.Handle(brute("198.51.100.7", time.Duration(i)*100*time.Millisecond, uint16(1+i), 5)))
+	}
+	if alerts != 1 {
+		t.Fatalf("got %d alerts for one sweep, want 1", alerts)
+	}
+	evs := p.Flush(t0.Add(6 * time.Minute))
+	if len(evs) != 1 || evs[0].Serpent.Count != 299 || len(evs[0].Serpent.Ports) != maxSummaryPorts {
+		t.Fatalf("summary %+v", evs)
+	}
+	// A second source still gets its own alert.
+	if evs := p.Handle(brute("198.51.100.8", 7*time.Minute, 22, 5)); len(evs) != 1 {
+		t.Fatalf("second source: %d events", len(evs))
+	}
+}
+
+// Close is the flush at stop. It ends young windows too, and each summary has
+// the stop time, not a time in the future.
+func TestCloseStampsSummariesWithTheStopTime(t *testing.T) {
+	p := newPolicy(DefaultConfig())
+	p.Handle(scan("198.51.100.7", 0, 1, 2))
+	p.Handle(scan("198.51.100.7", 10*time.Second, 3))
+	p.Handle(scan("198.51.100.9", 20*time.Second, 4)) // one detection: no summary
+	stop := t0.Add(30 * time.Second)
+	evs := p.Close(stop)
+	if len(evs) != 1 || !evs[0].Timestamp.Equal(stop) || evs[0].Serpent.Count != 1 {
+		t.Fatalf("close %+v", evs)
+	}
+	if p.Open() != 0 {
+		t.Fatalf("%d windows open after close", p.Open())
+	}
+}

@@ -32,7 +32,7 @@ import (
 type Observation struct {
 	Time            time.Time  `json:"time"`
 	Interface       string     `json:"interface"`
-	Kind            string     `json:"kind"`      // "tcp_syn", "udp_new", or "feed"
+	Kind            string     `json:"kind"`      // "tcp_syn", "udp_new", "tcp_probe", or "feed"
 	Direction       string     `json:"direction"` // "inbound" or "outbound"
 	Transport       string     `json:"transport"` // "tcp", "udp", "icmp", "ipv6-icmp", or the protocol number
 	TCPFlags        uint8      `json:"tcp_flags,omitempty"`
@@ -345,6 +345,8 @@ func Decode(ev bpf.Event, monoNow time.Duration, wallNow time.Time) Observation 
 		o.Kind = "tcp_syn"
 	case bpf.KindUDPNew:
 		o.Kind = "udp_new"
+	case bpf.KindTCPProbe:
+		o.Kind = "tcp_probe"
 	case bpf.KindFeed:
 		o.Kind = "feed"
 	default:

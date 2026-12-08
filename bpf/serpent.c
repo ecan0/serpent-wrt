@@ -5,10 +5,11 @@
 // The program never drops or changes a packet: it always returns TCX_NEXT.
 //
 // On a WAN device it reports new inbound attempts to userspace through a ring
-// buffer: each TCP SYN (without ACK), and the first UDP packet of a
-// (source, port) tuple in a time window. It also looks up the source address
-// in the feed tries. Any packet from a feed entry is reported, once for each
-// (source, protocol, port) tuple in the window.
+// buffer: each TCP SYN (without ACK), each TCP packet with no SYN, ACK, or RST
+// (a scan probe such as NULL, FIN, or Xmas, or a tiny first fragment, RFC 1858),
+// and the first UDP packet of a (source, port) tuple in a time window. It also
+// looks up the source address in the feed tries. Any other packet from a feed
+// entry is reported, once for each (source, protocol, port) tuple in the window.
 //
 // On a LAN device it only looks up the destination address in the feed tries
 // and reports outbound packets to feed entries, once for each tuple in the
@@ -37,6 +38,7 @@
 #define ETH_P_8021AD_ 0x88A8
 
 #define TCP_FLAG_SYN 0x02
+#define TCP_FLAG_RST 0x04
 #define TCP_FLAG_ACK 0x10
 
 #define RATE_SCALE 1000ULL  /* tokens are counted in thousandths of an event */
@@ -230,6 +232,7 @@ int serpent_ingress(struct __sk_buff *skb)
 	__u32 off = 0;
 	__be16 proto;
 	__u8 l4;
+	int more_frags = 0;
 
 	bump(CTR_PACKETS);
 
@@ -275,6 +278,7 @@ int serpent_ingress(struct __sk_buff *skb)
 			bump(CTR_FRAGMENTS);
 			return TCX_NEXT;
 		}
+		more_frags = !!(ip.frag_off & bpf_htons(0x2000));
 		ev.family = 4;
 		__builtin_memcpy(ev.saddr, &ip.saddr, 4);
 		__builtin_memcpy(ev.daddr, &ip.daddr, 4);
@@ -317,6 +321,7 @@ int serpent_ingress(struct __sk_buff *skb)
 					bump(CTR_FRAGMENTS);
 					return TCX_NEXT;
 				}
+				more_frags = !!(fh.frag_off & bpf_htons(0x0001));
 				l4 = fh.nexthdr;
 				off += sizeof(fh);
 			} else {
@@ -334,10 +339,14 @@ int serpent_ingress(struct __sk_buff *skb)
 
 		/* Ports are bytes 0-3, flags are byte 13. */
 		if (bpf_skb_load_bytes(skb, off, hdr, sizeof(hdr))) {
-			bump(CTR_PARSE_ERRORS);
-			return TCX_NEXT;
+			/* Tiny first fragment (RFC 1858): ports only. The flags stay 0. */
+			if ((flags & IFACE_LAN) || !more_frags || bpf_skb_load_bytes(skb, off, hdr, 4)) {
+				bump(CTR_PARSE_ERRORS);
+				return TCX_NEXT;
+			}
+		} else {
+			ev.tcp_flags = hdr[13];
 		}
-		ev.tcp_flags = hdr[13];
 		ev.sport = (hdr[0] << 8) | hdr[1];
 		ev.dport = (hdr[2] << 8) | hdr[3];
 	} else if (l4 == IPPROTO_UDP) {
@@ -367,6 +376,9 @@ int serpent_ingress(struct __sk_buff *skb)
 		ev.kind = EVENT_FEED;
 	} else if (l4 == IPPROTO_TCP && (ev.tcp_flags & TCP_FLAG_SYN) && !(ev.tcp_flags & TCP_FLAG_ACK)) {
 		ev.kind = EVENT_TCP_SYN;
+	} else if (l4 == IPPROTO_TCP && !(ev.tcp_flags & (TCP_FLAG_ACK | TCP_FLAG_RST))) {
+		/* No SYN (handled above), ACK, or RST: a scan probe or a tiny fragment. */
+		ev.kind = EVENT_TCP_PROBE;
 	} else if (l4 == IPPROTO_UDP && seen_is_new(ev.family, l4, ev.dport, ev.saddr, now)) {
 		ev.kind = EVENT_UDP_NEW;
 	} else if (ev.feed_mask && l4 != IPPROTO_UDP && seen_is_new(ev.family, l4, ev.dport, ev.saddr, now)) {

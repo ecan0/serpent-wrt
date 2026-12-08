@@ -16,9 +16,10 @@ type Event = serpentEvent
 
 // Event kinds (enum event_kind).
 const (
-	KindTCPSyn uint8 = 1
-	KindUDPNew uint8 = 2
-	KindFeed   uint8 = 3
+	KindTCPSyn   uint8 = 1
+	KindUDPNew   uint8 = 2
+	KindFeed     uint8 = 3
+	KindTCPProbe uint8 = 4
 )
 
 // Directions (enum direction).

@@ -259,7 +259,7 @@ func (d *Daemon) pipeline(ctx context.Context, cfg config.Config) {
 	for {
 		select {
 		case <-ctx.Done():
-			d.send(pol.Flush(time.Now().Add(cfg.Policy.SummaryWindow)))
+			d.send(pol.Close(time.Now()))
 			return
 		case o := <-d.queue:
 			d.opt.Log.Debug("observation", "kind", o.Kind, "direction", o.Direction, "interface", o.Interface,
