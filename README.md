@@ -15,11 +15,12 @@ known-bad sources in threat feeds.
 ## Status
 
 serpent is a rebuild of the legacy `serpent-wrt`. The latest release is
-[v0.4.0](https://github.com/ecan0/serpent-wrt/releases/tag/v0.4.0), a
+[v0.5.0](https://github.com/ecan0/serpent-wrt/releases/tag/v0.5.0), a
 detect-only pre-release with binaries for amd64 and arm64 and `.apk` packages
 for OpenWrt. The target for
 `v1.0.0` is January 7, 2027.
 
+- Install: [docs/install.md](docs/install.md)
 - Design: [docs/architecture.md](docs/architecture.md)
 - Roadmap: [docs/roadmap.md](docs/roadmap.md)
 - Detection coverage: [docs/detection-coverage.md](docs/detection-coverage.md)
