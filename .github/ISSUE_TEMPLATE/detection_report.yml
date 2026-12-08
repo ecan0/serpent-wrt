@@ -1,0 +1,57 @@
+name: Detection report
+description: serpent missed an attack, or sent an alert for normal traffic.
+labels: [detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove public IP addresses, host names, and keys from all text you paste here.
+        Known gaps are in [docs/detection-coverage.md](https://github.com/ecan0/serpent-wrt/blob/main/docs/detection-coverage.md).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type of report
+      options:
+        - Missed detection
+        - False alert
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: serpent version
+      description: "Run `apk info serpent` on the router."
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of `serpent status`
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, CPU type, and OpenWrt release
+    validations:
+      required: true
+  - type: textarea
+    id: traffic
+    attributes:
+      label: The traffic
+      description: "The tool and command, or a description of the normal traffic. Give ports, protocol, packet rate, and duration."
+    validations:
+      required: true
+  - type: textarea
+    id: event
+    attributes:
+      label: The alert, or the alert you expected
+      description: "Paste the JSON event or the log line. State the detector (`ext_scan`, `brute_force`, `feed_match`)."
+      render: text
+  - type: textarea
+    id: settings
+    attributes:
+      label: Detection settings
+      description: "The `/etc/config/serpent` options you changed. Do not include feed URLs that hold a key."
+      render: text

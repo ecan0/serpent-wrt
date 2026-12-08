@@ -1,0 +1,54 @@
+name: Bug report
+description: serpent does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove public IP addresses, host names, and keys from all text you paste here.
+  - type: input
+    id: version
+    attributes:
+      label: serpent version
+      description: "Run `apk info serpent` on the router."
+      placeholder: "0.6.0-r1"
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of `serpent status` and `serpent doctor`
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and CPU type
+      placeholder: "Example: router model, aarch64"
+    validations:
+      required: true
+  - type: input
+    id: openwrt
+    attributes:
+      label: OpenWrt release and kernel
+      description: "Run `ubus call system board`."
+      placeholder: "25.12.0, kernel 6.12"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat the problem
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: "Output of `logread -e serpent`."
+      render: text
