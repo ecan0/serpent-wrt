@@ -39,8 +39,9 @@ LRU maps on both platforms.
 
 ## What was not tested
 
-- **The packaged serpent on a hardware router for a long time.** A soak test on
-  the Flint 2 is part of `v0.6.0`. Its result will be added here.
+- **The apk package on a hardware router.** The `v0.6.0` soak test runs the
+  daemon on the Flint 2 from a temporary directory. It does not test the
+  package install or the procd service. The result will be added here.
 - **Inbound scans with hardware flow offload on.** The WAN of the Flint 2 test
   was behind carrier-grade NAT, so no scan from the internet reached the router.
   A new inbound flow is not offloaded before the first reply, so serpent must
