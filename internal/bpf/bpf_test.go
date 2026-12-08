@@ -211,6 +211,73 @@ func TestFragmentsAreCountedNotReported(t *testing.T) {
 	}
 }
 
+func TestTCPProbesAreReported(t *testing.T) {
+	o, rd := load(t, DefaultParams())
+	probes := []byte{0x00, 0x01, 0x29} // NULL, FIN, Xmas (FIN|PSH|URG)
+	for i, flags := range probes {
+		run(t, o, cat(eth(0x0800), ipv4(6, "198.51.100.7", "192.0.2.1", 0), tcp(40000, uint16(1000+i), flags)))
+	}
+
+	evs := drain(t, rd)
+	if len(evs) != len(probes) {
+		t.Fatalf("got %d events, want %d: %+v", len(evs), len(probes), evs)
+	}
+	for i, ev := range evs {
+		if ev.Kind != KindTCPProbe || ev.TcpFlags != probes[i] || ev.Dport != uint16(1000+i) {
+			t.Fatalf("event %d: %+v", i, ev)
+		}
+	}
+}
+
+func TestTCPWithAckOrRstIsNotProbe(t *testing.T) {
+	o, rd := load(t, DefaultParams())
+	for _, flags := range []byte{0x11, ack, 0x04, 0x14} { // FIN|ACK, ACK, RST, RST|ACK
+		run(t, o, cat(eth(0x0800), ipv4(6, "198.51.100.7", "192.0.2.1", 0), tcp(40000, 22, flags)))
+	}
+	if evs := drain(t, rd); len(evs) != 0 {
+		t.Fatalf("got %d events, want 0: %+v", len(evs), evs)
+	}
+}
+
+func TestTinyFirstFragment(t *testing.T) {
+	o, rd := load(t, DefaultParams())
+	// IPv4 first fragment (More Fragments set) with only 8 bytes of TCP header.
+	run(t, o, cat(eth(0x0800), ipv4(6, "198.51.100.7", "192.0.2.1", 0x2000), tcp(40000, 22, syn)[:8]))
+	// IPv6 first fragment: fragment header offset 0, M flag set.
+	frag := []byte{6, 0, 0, 0x01, 0, 0, 0, 1}
+	run(t, o, cat(eth(0x86dd), ipv6(44, "2001:db8::7", "2001:db8::1"), frag, tcp(40001, 443, syn)[:8]))
+
+	evs := drain(t, rd)
+	if len(evs) != 2 {
+		t.Fatalf("got %d events, want 2: %+v", len(evs), evs)
+	}
+	if ev := evs[0]; ev.Kind != KindTCPProbe || ev.Family != 4 || ev.Sport != 40000 || ev.Dport != 22 || ev.TcpFlags != 0 {
+		t.Fatalf("IPv4 tiny fragment: %+v", ev)
+	}
+	if ev := evs[1]; ev.Kind != KindTCPProbe || ev.Family != 6 || ev.Dport != 443 {
+		t.Fatalf("IPv6 tiny fragment: %+v", ev)
+	}
+	if c := counters(t, o); c.ParseErrors != 0 {
+		t.Fatalf("parse errors %d, want 0", c.ParseErrors)
+	}
+}
+
+func TestShortTCPIsNotReportedWithoutFirstFragment(t *testing.T) {
+	o, rd := load(t, DefaultParams())
+	// Non-first fragment (offset 185, More Fragments set): counted only.
+	run(t, o, cat(eth(0x0800), ipv4(6, "198.51.100.7", "192.0.2.1", 0x2000|185), tcp(1, 2, 0)[:8]))
+	// Not a fragment: 8 bytes of TCP header is a parse error.
+	run(t, o, cat(eth(0x0800), ipv4(6, "198.51.100.7", "192.0.2.1", 0), tcp(1, 2, 0)[:8]))
+
+	if evs := drain(t, rd); len(evs) != 0 {
+		t.Fatalf("got %d events, want 0: %+v", len(evs), evs)
+	}
+	c := counters(t, o)
+	if c.Fragments != 1 || c.ParseErrors != 1 {
+		t.Fatalf("counters %+v", c)
+	}
+}
+
 func TestUDPReportedOncePerWindow(t *testing.T) {
 	o, rd := load(t, DefaultParams())
 	pkt := cat(eth(0x0800), ipv4(17, "198.51.100.7", "192.0.2.1", 0), udp(5000, 53))

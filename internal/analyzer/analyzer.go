@@ -125,7 +125,8 @@ func (a *Analyzer) Observe(o sensor.Observation) []Detection {
 			DestinationPort: o.DestinationPort, Count: 1, FeedMask: o.FeedMask,
 		})
 	}
-	if o.Direction != "inbound" || (o.Kind != "tcp_syn" && o.Kind != "udp_new") {
+	// Inbound SYNs, new UDP tuples, and TCP probes count for ext_scan.
+	if o.Direction != "inbound" || (o.Kind != "tcp_syn" && o.Kind != "udp_new" && o.Kind != "tcp_probe") {
 		return out
 	}
 	if o.Kind == "udp_new" && udpReply(o.SourcePort, o.DestinationPort) {
@@ -136,6 +137,7 @@ func (a *Analyzer) Observe(o sensor.Observation) []Detection {
 			out = append(out, d)
 		}
 	}
+	// Only SYNs count as brute force attempts. A probe is not a logon attempt.
 	if a.cfg.BruteForce.Enabled && o.Kind == "tcp_syn" {
 		if d, ok := a.bruteForce(o); ok {
 			out = append(out, d)
@@ -151,8 +153,10 @@ var udpServicePorts = map[uint16]bool{3478: true, 4500: true, 5349: true, 5353: 
 // udpReply reports whether a UDP packet looks like a reply: it comes from a
 // service port and goes to an ephemeral port. The sensor sees packets before
 // conntrack, so replies to DNS, NTP, and QUIC from one server to many
-// local or NAT ports would otherwise look like a UDP port scan. A scan that
-// sends from port 53 to high ports is missed; a scan of service ports is not.
+// local or NAT ports would otherwise look like a UDP port scan. The check
+// exempts every source port below 1024, not only those services, so a UDP
+// scan from such a port to high ports is missed. A scan from any other
+// source port is reported, and so is any scan of ports below 1024.
 func udpReply(sport, dport uint16) bool {
 	return dport >= 1024 && (sport < 1024 || udpServicePorts[sport])
 }

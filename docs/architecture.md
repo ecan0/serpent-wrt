@@ -97,8 +97,9 @@ An adapter that is not configured does not exist at runtime.
   - parses Ethernet, up to two VLAN tags, IPv4, IPv6, TCP, and UDP headers;
   - matches the source or destination against the feed LPM tries;
   - records first-seen `(source, port, protocol)` tuples in LRU maps;
-  - writes one compact record for each new tuple or feed hit to a ring buffer,
-    with a rate limit for each source and a global cap;
+  - writes one compact record for each TCP SYN without ACK, each TCP probe (no SYN,
+    ACK, or RST), each tiny first fragment, each new UDP tuple, and each new feed
+    tuple to a ring buffer, with a rate limit for each source and a global cap;
   - drops packets whose source (WAN) or destination (LAN) has an unexpired block entry.
 - **Userspace:** detection windows, thresholds, dedup, summaries, enrichment, and counters.
 - **No BTF needed.** The programs are packet programs. They read no kernel
@@ -171,6 +172,17 @@ The daemon contains no SIEM-specific code.
 | `feed_match` inbound | T1595 (known scanner sources) |
 | `feed_match` outbound | T1071 Application Layer Protocol (known C2 destinations) |
 
+### Event Kinds
+
+| Kind | Raised for (inbound unless noted) | Detectors |
+| --- | --- | --- |
+| `tcp_syn` | TCP SYN without ACK | `ext_scan`, `brute_force` |
+| `udp_new` | first UDP packet of a (source, port) tuple in the window; replies from exempt source ports are skipped | `ext_scan` |
+| `tcp_probe` | TCP packet with no SYN, ACK, or RST (NULL, FIN, Xmas), or a tiny first fragment (More Fragments set, fewer than 14 TCP bytes) | `ext_scan` |
+| `feed` | packet to or from a feed entry, once per tuple and window (outbound: LAN destination) | `feed_match` |
+
+`feed_match` counts every event whose source (WAN) or destination (LAN) is in a feed, whatever its kind. `brute_force` counts only `tcp_syn`: a probe is not a logon attempt.
+
 ### Configuration (UCI)
 
 `/etc/config/serpent` is the source of truth.
@@ -214,6 +226,11 @@ The Prometheus export comes in v1.1.
   port below 1024, or from ports 3478, 4500, 5349, 5353, and 19302, to a
   port of 1024 or more. A UDP scan that starts from source port 53 to high
   ports is not detected.
+- ACK scans (`nmap -sA`) send bare ACK packets, which look like normal traffic.
+  serpent does not report them.
+- Fragmented scans: only a first fragment with fewer than 14 TCP bytes is reported,
+  as a `tcp_probe`. Later fragments carry no ports and are only counted. A first
+  fragment with a full TCP header is classed by its flags like any other packet.
 - A source that keeps scanning gets one alert when it starts. While it stays
   active, the analyzer sends a continuing detection every half summary window
   (150 s by default). The policy writes one summary for each 5-minute window,
