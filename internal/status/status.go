@@ -36,7 +36,7 @@ type Report struct {
 // Runtime holds the memory figures of the Go runtime, in bytes. HeapAlloc is
 // the live heap plus garbage not yet collected. HeapInuse minus HeapAlloc is
 // slack in used spans. HeapIdle minus HeapReleased is memory that the runtime
-// keeps for reuse and that counts in the process RSS. Sys is all memory that
+// keeps for reuse and that the process keeps in RAM. Sys is all memory that
 // the runtime got from the system.
 type Runtime struct {
 	HeapAlloc    uint64 `json:"heap_alloc"`

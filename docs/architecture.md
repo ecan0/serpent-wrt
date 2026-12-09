@@ -199,16 +199,24 @@ The daemon contains no SIEM-specific code.
 `/status`, `serpent status`, and the ubus status object show these counters.
 The Prometheus export comes in v1.1.
 
-The `runtime` object in `/status` shows the memory figures of the Go runtime
-(heap, stacks, and total memory from the system). Use it with `RssAnon` and
-`RssFile` in `/proc/<pid>/status` to see where the process memory is.
-
 - `serpent_packets_total{hook}` and `serpent_events_total{hook}`
 - `serpent_detections_total{detector}`
 - `serpent_feed_entries{source}` and `serpent_feed_last_refresh_seconds{source}`
 - `serpent_ringbuf_drops_total`
 - `serpent_blocks_active` and `serpent_blocked_packets_total{hook}`
 - `serpent_sensor_up` and `serpent_build_info`
+
+### Memory use
+
+The memory use of the daemon is the RSS value in `/proc/<pid>/status`. It is
+the memory that the process holds in RAM. It has two parts:
+
+- `RssAnon`: the heap and the stacks.
+- `RssFile`: the program file. The kernel loads all of it, so this part is
+  about the size of the binary. A smaller binary lowers RSS by the same amount.
+
+The `runtime` object in `/status` shows the Go heap, the stacks, and the total
+memory from the system. Use it with `RssAnon` to see where the heap memory goes.
 
 ## Security
 

@@ -36,6 +36,8 @@ Do not install the legacy daemon and serpent on the same router.
 - aarch64 or x86_64 for packages.
 - `ca-bundle` for threat feeds over HTTPS.
 - `rpcd-mod-ucode` and the ucode modules `fs`, `uci`, and `socket` for the ubus object (installed as dependencies).
+- About 15 MB of RAM for the daemon with feeds on, measured on aarch64. This is the
+  RSS value. See [Memory use](docs/architecture.md#memory-use).
 
 ## Detections and outputs
 

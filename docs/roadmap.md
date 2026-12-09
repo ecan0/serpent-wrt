@@ -59,8 +59,10 @@ decision: add it to a later release, or drop it. None of them blocks `v1.0.0`.
 
 - The VM replay detects a scan that the firewall drops.
 - `brute_force` and feed matches in both directions fire in the same replay.
-- RSS is 16 MiB or less on aarch64. The kernel maps stay inside a documented
-  limit. The binary stays inside the CI size budget.
+- The daemon uses 16 MiB of memory or less on aarch64 (RSS, see
+  [Memory use](architecture.md#memory-use)), in a 24 h soak with feeds on. The
+  kernel maps stay inside a documented limit. The binary stays inside the CI
+  size budget.
 - Each event validates against the ECS subset in [architecture.md](architecture.md).
 - With blocking enabled, a blocked source is dropped at WAN ingress, an
   allowlisted address is never blocked, an expired entry stops dropping while the
