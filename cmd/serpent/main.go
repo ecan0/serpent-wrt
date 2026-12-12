@@ -192,6 +192,7 @@ func runDaemon(args []string, _, stderr io.Writer) int {
 		log.Info("disabled in the configuration")
 		return 0
 	}
+	tuneGC(log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
