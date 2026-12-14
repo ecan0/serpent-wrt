@@ -273,7 +273,7 @@ func TestShortTCPIsNotReportedWithoutFirstFragment(t *testing.T) {
 		t.Fatalf("got %d events, want 0: %+v", len(evs), evs)
 	}
 	c := counters(t, o)
-	if c.Fragments != 1 || c.ParseErrors != 1 {
+	if c.Fragments != 1 || c.ParseErrors != 1 || c.ParseSites.TCP != 1 {
 		t.Fatalf("counters %+v", c)
 	}
 }
