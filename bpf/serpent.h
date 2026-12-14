@@ -38,6 +38,15 @@ enum counter {
 	CTR_RATE_LIMITED,    /* dropped by the per-source rate limit */
 	CTR_GLOBAL_CAPPED,   /* dropped by the global event cap */
 	CTR_FEED_HITS,       /* packets whose source (WAN) or destination (LAN) is in a feed */
+	/* Parse errors by failing check. CTR_PARSE_ERRORS counts all of them. */
+	CTR_PARSE_ETH,       /* Ethernet header unreadable */
+	CTR_PARSE_VLAN,      /* VLAN tag unreadable */
+	CTR_PARSE_IP4,       /* IPv4 header unreadable, wrong version, or ihl < 5 */
+	CTR_PARSE_IP6,       /* IPv6 header unreadable or wrong version */
+	CTR_PARSE_EXT,       /* IPv6 extension header unreadable */
+	CTR_PARSE_FRAG,      /* IPv6 fragment header unreadable */
+	CTR_PARSE_TCP,       /* TCP header unreadable and not a tiny first fragment */
+	CTR_PARSE_UDP,       /* UDP header unreadable */
 	CTR_MAX,
 };
 

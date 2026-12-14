@@ -129,12 +129,20 @@ struct ipv6_frag_hdr_ {
 	__be32 identification;
 };
 
+
 static __always_inline void bump(__u32 idx)
 {
 	__u64 *v = bpf_map_lookup_elem(&counters, &idx);
 
 	if (v)
 		*v += 1;
+}
+
+/* Count a parse error and the check that failed. */
+static __always_inline void parse_fail(__u32 site)
+{
+	bump(CTR_PARSE_ERRORS);
+	bump(site);
 }
 
 /* Token bucket for each source. Returns 1 when an event may be sent. */
@@ -245,7 +253,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		struct ethhdr eth;
 
 		if (bpf_skb_load_bytes(skb, 0, &eth, sizeof(eth))) {
-			bump(CTR_PARSE_ERRORS);
+			parse_fail(CTR_PARSE_ETH);
 			return TCX_NEXT;
 		}
 		proto = eth.h_proto;
@@ -258,7 +266,7 @@ int serpent_ingress(struct __sk_buff *skb)
 			if (proto != bpf_htons(ETH_P_8021Q_) && proto != bpf_htons(ETH_P_8021AD_))
 				break;
 			if (bpf_skb_load_bytes(skb, off, &vh, sizeof(vh))) {
-				bump(CTR_PARSE_ERRORS);
+				parse_fail(CTR_PARSE_VLAN);
 				return TCX_NEXT;
 			}
 			proto = vh.proto;
@@ -270,7 +278,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		struct iphdr ip;
 
 		if (bpf_skb_load_bytes(skb, off, &ip, sizeof(ip)) || ip.version != 4 || ip.ihl < 5) {
-			bump(CTR_PARSE_ERRORS);
+			parse_fail(CTR_PARSE_IP4);
 			return TCX_NEXT;
 		}
 		bump(CTR_IPV4);
@@ -288,7 +296,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		struct ipv6hdr ip6;
 
 		if (bpf_skb_load_bytes(skb, off, &ip6, sizeof(ip6)) || ip6.version != 6) {
-			bump(CTR_PARSE_ERRORS);
+			parse_fail(CTR_PARSE_IP6);
 			return TCX_NEXT;
 		}
 		bump(CTR_IPV6);
@@ -305,7 +313,7 @@ int serpent_ingress(struct __sk_buff *skb)
 				struct ipv6_opt_hdr_ oh;
 
 				if (bpf_skb_load_bytes(skb, off, &oh, sizeof(oh))) {
-					bump(CTR_PARSE_ERRORS);
+					parse_fail(CTR_PARSE_EXT);
 					return TCX_NEXT;
 				}
 				l4 = oh.nexthdr;
@@ -314,7 +322,7 @@ int serpent_ingress(struct __sk_buff *skb)
 				struct ipv6_frag_hdr_ fh;
 
 				if (bpf_skb_load_bytes(skb, off, &fh, sizeof(fh))) {
-					bump(CTR_PARSE_ERRORS);
+					parse_fail(CTR_PARSE_FRAG);
 					return TCX_NEXT;
 				}
 				if (fh.frag_off & bpf_htons(0xfff8)) {
@@ -341,7 +349,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		if (bpf_skb_load_bytes(skb, off, hdr, sizeof(hdr))) {
 			/* Tiny first fragment (RFC 1858): ports only. The flags stay 0. */
 			if ((flags & IFACE_LAN) || !more_frags || bpf_skb_load_bytes(skb, off, hdr, 4)) {
-				bump(CTR_PARSE_ERRORS);
+				parse_fail(CTR_PARSE_TCP);
 				return TCX_NEXT;
 			}
 		} else {
@@ -353,7 +361,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		__u8 ports[4];
 
 		if (bpf_skb_load_bytes(skb, off, ports, sizeof(ports))) {
-			bump(CTR_PARSE_ERRORS);
+			parse_fail(CTR_PARSE_UDP);
 			return TCX_NEXT;
 		}
 		ev.sport = (ports[0] << 8) | ports[1];

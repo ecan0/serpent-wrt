@@ -50,6 +50,14 @@ const (
 	CounterRateLimited
 	CounterGlobalCapped
 	CounterFeedHits
+	CounterParseETH
+	CounterParseVLAN
+	CounterParseIP4
+	CounterParseIP6
+	CounterParseEXT
+	CounterParseFRAG
+	CounterParseTCP
+	CounterParseUDP
 	counterMax
 )
 
@@ -66,6 +74,20 @@ type Counters struct {
 	RateLimited  uint64 `json:"rate_limited"`
 	GlobalCapped uint64 `json:"global_capped"`
 	FeedHits     uint64 `json:"feed_hits"`
+	// ParseSites splits ParseErrors by the check that failed. The fields sum to ParseErrors.
+	ParseSites ParseSites `json:"parse_sites"`
+}
+
+// ParseSites counts parse errors by the header check that failed.
+type ParseSites struct {
+	Ethernet uint64 `json:"ethernet"`
+	VLAN     uint64 `json:"vlan"`
+	IPv4     uint64 `json:"ipv4"`
+	IPv6     uint64 `json:"ipv6"`
+	Ext      uint64 `json:"ipv6_ext"`
+	Fragment uint64 `json:"ipv6_frag"`
+	TCP      uint64 `json:"tcp"`
+	UDP      uint64 `json:"udp"`
 }
 
 // Params are the load-time settings of the program.
@@ -231,6 +253,16 @@ func (o *Objects) Counters() (Counters, error) {
 		RateLimited:  sums[CounterRateLimited],
 		GlobalCapped: sums[CounterGlobalCapped],
 		FeedHits:     sums[CounterFeedHits],
+		ParseSites: ParseSites{
+			Ethernet: sums[CounterParseETH],
+			VLAN:     sums[CounterParseVLAN],
+			IPv4:     sums[CounterParseIP4],
+			IPv6:     sums[CounterParseIP6],
+			Ext:      sums[CounterParseEXT],
+			Fragment: sums[CounterParseFRAG],
+			TCP:      sums[CounterParseTCP],
+			UDP:      sums[CounterParseUDP],
+		},
 	}, nil
 }
 
