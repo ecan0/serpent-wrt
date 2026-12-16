@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -124,11 +125,20 @@ func (s *Sensor) Run(ctx context.Context, emit func(Observation)) error {
 	if err != nil {
 		return fmt.Errorf("ring buffer: %w", err)
 	}
+	diagRd, err := ringbuf.NewReader(s.objs.Diag())
+	if err != nil {
+		rd.Close()
+		return fmt.Errorf("parse diagnostic ring buffer: %w", err)
+	}
 	var wg sync.WaitGroup
-	wg.Add(1)
+	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		s.read(rd, emit)
+	}()
+	go func() {
+		defer wg.Done()
+		s.readDiag(diagRd)
 	}()
 
 	links, err := watchLinks(ctx)
@@ -158,6 +168,7 @@ loop:
 	}
 	s.detachAll()
 	rd.Close()
+	diagRd.Close()
 	wg.Wait()
 	return nil
 }
@@ -294,6 +305,42 @@ func (s *Sensor) detachAll() {
 	defer s.mu.Unlock()
 	for _, a := range s.devices {
 		s.detach(a)
+	}
+}
+
+// siteNames maps the parse site counter index to its check, for the log.
+var siteNames = map[uint32]string{
+	bpf.CounterParseETH:  "ethernet",
+	bpf.CounterParseVLAN: "vlan",
+	bpf.CounterParseIP4:  "ipv4",
+	bpf.CounterParseIP6:  "ipv6",
+	bpf.CounterParseEXT:  "ipv6_ext",
+	bpf.CounterParseFRAG: "ipv6_frag",
+	bpf.CounterParseTCP:  "tcp",
+	bpf.CounterParseUDP:  "udp",
+}
+
+// readDiag logs each parse error sample with the leading frame bytes in hex.
+func (s *Sensor) readDiag(rd *ringbuf.Reader) {
+	for {
+		rec, err := rd.Read()
+		if err != nil {
+			if !errors.Is(err, ringbuf.ErrClosed) {
+				s.log.Error("parse sample read", "err", err)
+			}
+			return
+		}
+		var d bpf.ParseDiag
+		if _, err := binary.Decode(rec.RawSample, binary.NativeEndian, &d); err != nil {
+			s.log.Warn("decode parse sample", "err", err)
+			continue
+		}
+		s.log.Warn("parse sample",
+			"site", siteNames[d.Site],
+			"ifindex", d.Ifindex,
+			"pkt_len", d.PktLen,
+			"len", d.Len,
+			"hex", hex.EncodeToString(d.Data[:d.Len]))
 	}
 }
 

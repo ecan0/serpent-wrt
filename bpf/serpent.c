@@ -59,6 +59,11 @@ struct {
 } events SEC(".maps");
 
 struct {
+	__uint(type, BPF_MAP_TYPE_RINGBUF);
+	__uint(max_entries, 64 * 1024);
+} diag SEC(".maps");
+
+struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
 	__uint(max_entries, CTR_MAX);
 	__type(key, __u32);
@@ -138,11 +143,39 @@ static __always_inline void bump(__u32 idx)
 		*v += 1;
 }
 
-/* Count a parse error and the check that failed. */
-static __always_inline void parse_fail(__u32 site)
+/* Send the leading bytes of the frame as a parse_diag record, up to DIAG_LIMIT per CPU. */
+static __always_inline void diag_emit(struct __sk_buff *skb, __u32 site)
+{
+	__u32 idx = CTR_DIAG_SENT;
+	__u64 *sent = bpf_map_lookup_elem(&counters, &idx);
+	struct parse_diag d = {};
+
+	if (!sent || *sent >= DIAG_LIMIT)
+		return;
+	d.ts_ns = bpf_ktime_get_ns();
+	d.ifindex = skb->ifindex;
+	d.site = site;
+	d.pkt_len = skb->len;
+#define DIAG_TRY(n)                                                    \
+	if (!d.len && !bpf_skb_load_bytes(skb, 0, d.data, n))          \
+		d.len = n;
+	DIAG_TRY(64)
+	DIAG_TRY(32)
+	DIAG_TRY(16)
+	DIAG_TRY(8)
+	DIAG_TRY(4)
+#undef DIAG_TRY
+	if (bpf_ringbuf_output(&diag, &d, sizeof(d), 0))
+		return;
+	*sent += 1;
+}
+
+/* Count a parse error, the check that failed, and sample the frame. */
+static __always_inline void parse_fail(struct __sk_buff *skb, __u32 site)
 {
 	bump(CTR_PARSE_ERRORS);
 	bump(site);
+	diag_emit(skb, site);
 }
 
 /* Token bucket for each source. Returns 1 when an event may be sent. */
@@ -253,7 +286,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		struct ethhdr eth;
 
 		if (bpf_skb_load_bytes(skb, 0, &eth, sizeof(eth))) {
-			parse_fail(CTR_PARSE_ETH);
+			parse_fail(skb, CTR_PARSE_ETH);
 			return TCX_NEXT;
 		}
 		proto = eth.h_proto;
@@ -266,7 +299,7 @@ int serpent_ingress(struct __sk_buff *skb)
 			if (proto != bpf_htons(ETH_P_8021Q_) && proto != bpf_htons(ETH_P_8021AD_))
 				break;
 			if (bpf_skb_load_bytes(skb, off, &vh, sizeof(vh))) {
-				parse_fail(CTR_PARSE_VLAN);
+				parse_fail(skb, CTR_PARSE_VLAN);
 				return TCX_NEXT;
 			}
 			proto = vh.proto;
@@ -278,7 +311,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		struct iphdr ip;
 
 		if (bpf_skb_load_bytes(skb, off, &ip, sizeof(ip)) || ip.version != 4 || ip.ihl < 5) {
-			parse_fail(CTR_PARSE_IP4);
+			parse_fail(skb, CTR_PARSE_IP4);
 			return TCX_NEXT;
 		}
 		bump(CTR_IPV4);
@@ -296,7 +329,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		struct ipv6hdr ip6;
 
 		if (bpf_skb_load_bytes(skb, off, &ip6, sizeof(ip6)) || ip6.version != 6) {
-			parse_fail(CTR_PARSE_IP6);
+			parse_fail(skb, CTR_PARSE_IP6);
 			return TCX_NEXT;
 		}
 		bump(CTR_IPV6);
@@ -313,7 +346,7 @@ int serpent_ingress(struct __sk_buff *skb)
 				struct ipv6_opt_hdr_ oh;
 
 				if (bpf_skb_load_bytes(skb, off, &oh, sizeof(oh))) {
-					parse_fail(CTR_PARSE_EXT);
+					parse_fail(skb, CTR_PARSE_EXT);
 					return TCX_NEXT;
 				}
 				l4 = oh.nexthdr;
@@ -322,7 +355,7 @@ int serpent_ingress(struct __sk_buff *skb)
 				struct ipv6_frag_hdr_ fh;
 
 				if (bpf_skb_load_bytes(skb, off, &fh, sizeof(fh))) {
-					parse_fail(CTR_PARSE_FRAG);
+					parse_fail(skb, CTR_PARSE_FRAG);
 					return TCX_NEXT;
 				}
 				if (fh.frag_off & bpf_htons(0xfff8)) {
@@ -349,7 +382,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		if (bpf_skb_load_bytes(skb, off, hdr, sizeof(hdr))) {
 			/* Tiny first fragment (RFC 1858): ports only. The flags stay 0. */
 			if ((flags & IFACE_LAN) || !more_frags || bpf_skb_load_bytes(skb, off, hdr, 4)) {
-				parse_fail(CTR_PARSE_TCP);
+				parse_fail(skb, CTR_PARSE_TCP);
 				return TCX_NEXT;
 			}
 		} else {
@@ -361,7 +394,7 @@ int serpent_ingress(struct __sk_buff *skb)
 		__u8 ports[4];
 
 		if (bpf_skb_load_bytes(skb, off, ports, sizeof(ports))) {
-			parse_fail(CTR_PARSE_UDP);
+			parse_fail(skb, CTR_PARSE_UDP);
 			return TCX_NEXT;
 		}
 		ev.sport = (ports[0] << 8) | ports[1];

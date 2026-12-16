@@ -14,6 +14,9 @@ import (
 // Event is one ring buffer record. Layout matches struct event in bpf/serpent.h.
 type Event = serpentEvent
 
+// ParseDiag is one parse error sample. Layout matches struct parse_diag in bpf/serpent.h.
+type ParseDiag = serpentParseDiag
+
 // Event kinds (enum event_kind).
 const (
 	KindTCPSyn   uint8 = 1
@@ -58,6 +61,7 @@ const (
 	CounterParseFRAG
 	CounterParseTCP
 	CounterParseUDP
+	CounterDiagSent
 	counterMax
 )
 
@@ -157,6 +161,9 @@ func (o *Objects) Program() *ebpf.Program { return o.objs.SerpentIngress }
 
 // Events returns the ring buffer map.
 func (o *Objects) Events() *ebpf.Map { return o.objs.Events }
+
+// Diag returns the ring buffer of parse error samples.
+func (o *Objects) Diag() *ebpf.Map { return o.objs.Diag }
 
 // SetInterface records the device type of ifindex: l3 when it has no
 // Ethernet header, lan when it is a LAN device (outbound feed matches only).
