@@ -52,6 +52,7 @@ const volatile __u64 seen_window_ns = 60ULL * NSEC_PER_SEC;
 
 /* Keeps struct event in BTF so bpf2go can generate the Go type. */
 const struct event *unused_event __attribute__((unused));
+const struct parse_diag *unused_parse_diag __attribute__((unused));
 
 struct {
 	__uint(type, BPF_MAP_TYPE_RINGBUF);
