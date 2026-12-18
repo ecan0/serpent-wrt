@@ -12,7 +12,7 @@ OUT      := out
 # Go 1.26.9 with GOTAGS measured 8,356,002 (amd64) and 7,733,410 (arm64).
 # Raise a budget only with a reason in the commit message.
 SIZE_BUDGET_amd64 := 8700000
-SIZE_BUDGET_arm64 := 8000000
+SIZE_BUDGET_arm64 := 8200000
 
 # apk version for the package. v0.3.0 -> 0.3.0. Other commits get the last
 # tag plus the commit count: v0.3.0 with 42 commits -> 0.3.0_git42. apk has

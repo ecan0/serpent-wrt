@@ -49,6 +49,16 @@ type serpentLpmV6Key struct {
 	Addr      [16]uint8
 }
 
+type serpentParseDiag struct {
+	_       structs.HostLayout
+	TsNs    uint64
+	Ifindex uint32
+	Site    uint32
+	PktLen  uint32
+	Len     uint32
+	Data    [64]uint8
+}
+
 type serpentRateState struct {
 	_      structs.HostLayout
 	LastNs uint64
@@ -75,6 +85,7 @@ type serpentTupleKey struct {
 // Used for safe lookups in a Collection or CollectionSpec.
 const (
 	serpentMapCounters        = "counters"
+	serpentMapDiag            = "diag"
 	serpentMapEvents          = "events"
 	serpentMapFeedV4          = "feed_v4"
 	serpentMapFeedV6          = "feed_v6"
@@ -88,6 +99,7 @@ const (
 	serpentVarRatePerSrc      = "rate_per_src"
 	serpentVarSeenWindowNs    = "seen_window_ns"
 	serpentVarUnusedEvent     = "unused_event"
+	serpentVarUnusedParseDiag = "unused_parse_diag"
 )
 
 // loadSerpent returns the embedded CollectionSpec for serpent.
@@ -140,6 +152,7 @@ type serpentProgramSpecs struct {
 // It can be passed ebpf.CollectionSpec.Assign.
 type serpentMapSpecs struct {
 	Counters   *ebpf.MapSpec `ebpf:"counters"`
+	Diag       *ebpf.MapSpec `ebpf:"diag"`
 	Events     *ebpf.MapSpec `ebpf:"events"`
 	FeedV4     *ebpf.MapSpec `ebpf:"feed_v4"`
 	FeedV6     *ebpf.MapSpec `ebpf:"feed_v6"`
@@ -153,11 +166,12 @@ type serpentMapSpecs struct {
 //
 // It can be passed ebpf.CollectionSpec.Assign.
 type serpentVariableSpecs struct {
-	BurstPerSrc  *ebpf.VariableSpec `ebpf:"burst_per_src"`
-	GlobalPerSec *ebpf.VariableSpec `ebpf:"global_per_sec"`
-	RatePerSrc   *ebpf.VariableSpec `ebpf:"rate_per_src"`
-	SeenWindowNs *ebpf.VariableSpec `ebpf:"seen_window_ns"`
-	UnusedEvent  *ebpf.VariableSpec `ebpf:"unused_event"`
+	BurstPerSrc     *ebpf.VariableSpec `ebpf:"burst_per_src"`
+	GlobalPerSec    *ebpf.VariableSpec `ebpf:"global_per_sec"`
+	RatePerSrc      *ebpf.VariableSpec `ebpf:"rate_per_src"`
+	SeenWindowNs    *ebpf.VariableSpec `ebpf:"seen_window_ns"`
+	UnusedEvent     *ebpf.VariableSpec `ebpf:"unused_event"`
+	UnusedParseDiag *ebpf.VariableSpec `ebpf:"unused_parse_diag"`
 }
 
 // serpentObjects contains all objects after they have been loaded into the kernel.
@@ -181,6 +195,7 @@ func (o *serpentObjects) Close() error {
 // It can be passed to loadSerpentObjects or ebpf.CollectionSpec.LoadAndAssign.
 type serpentMaps struct {
 	Counters   *ebpf.Map `ebpf:"counters"`
+	Diag       *ebpf.Map `ebpf:"diag"`
 	Events     *ebpf.Map `ebpf:"events"`
 	FeedV4     *ebpf.Map `ebpf:"feed_v4"`
 	FeedV6     *ebpf.Map `ebpf:"feed_v6"`
@@ -193,6 +208,7 @@ type serpentMaps struct {
 func (m *serpentMaps) Close() error {
 	return _SerpentClose(
 		m.Counters,
+		m.Diag,
 		m.Events,
 		m.FeedV4,
 		m.FeedV6,
@@ -207,11 +223,12 @@ func (m *serpentMaps) Close() error {
 //
 // It can be passed to loadSerpentObjects or ebpf.CollectionSpec.LoadAndAssign.
 type serpentVariables struct {
-	BurstPerSrc  *ebpf.Variable `ebpf:"burst_per_src"`
-	GlobalPerSec *ebpf.Variable `ebpf:"global_per_sec"`
-	RatePerSrc   *ebpf.Variable `ebpf:"rate_per_src"`
-	SeenWindowNs *ebpf.Variable `ebpf:"seen_window_ns"`
-	UnusedEvent  *ebpf.Variable `ebpf:"unused_event"`
+	BurstPerSrc     *ebpf.Variable `ebpf:"burst_per_src"`
+	GlobalPerSec    *ebpf.Variable `ebpf:"global_per_sec"`
+	RatePerSrc      *ebpf.Variable `ebpf:"rate_per_src"`
+	SeenWindowNs    *ebpf.Variable `ebpf:"seen_window_ns"`
+	UnusedEvent     *ebpf.Variable `ebpf:"unused_event"`
+	UnusedParseDiag *ebpf.Variable `ebpf:"unused_parse_diag"`
 }
 
 // serpentPrograms contains all programs after they have been loaded into the kernel.

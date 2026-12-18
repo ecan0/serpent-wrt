@@ -47,7 +47,21 @@ enum counter {
 	CTR_PARSE_FRAG,      /* IPv6 fragment header unreadable */
 	CTR_PARSE_TCP,       /* TCP header unreadable and not a tiny first fragment */
 	CTR_PARSE_UDP,       /* UDP header unreadable */
+	CTR_DIAG_SENT,       /* parse_diag records sent by this CPU (capped at DIAG_LIMIT) */
 	CTR_MAX,
+};
+
+#define DIAG_BYTES 64        /* leading frame bytes copied into a parse_diag record */
+#define DIAG_LIMIT 20        /* parse_diag records per CPU and program load */
+
+/* One parse error sample: the frame header bytes, for the cause of a parse error. */
+struct parse_diag {
+	__u64 ts_ns;         /* bpf_ktime_get_ns() */
+	__u32 ifindex;
+	__u32 site;          /* counter index of the failed check (CTR_PARSE_*) */
+	__u32 pkt_len;       /* skb->len */
+	__u32 len;           /* bytes copied into data; 0 when no copy succeeded */
+	__u8 data[DIAG_BYTES];
 };
 
 struct event {
