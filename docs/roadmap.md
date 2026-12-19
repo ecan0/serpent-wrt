@@ -1,13 +1,16 @@
 # Roadmap
 
-Status: updated 2026-12-08. Dates of releases that are not out yet are targets and can change.
+Status: updated 2026-12-19. Dates of releases that are not out yet are targets and can change.
 
 serpent replaces `serpent-wrt` v0.x. The v0.x line ended at `v0.7.0`. Its code
 and releases stay read-only in
 [`ecan0/serpent-wrt-legacy`](https://github.com/ecan0/serpent-wrt-legacy).
 The design is in [architecture.md](architecture.md).
 
-![serpent roadmap: serpent-wrt ended at v0.7.0 and is archived; serpent ships v0.1.0 to v0.6.0 in December 2026, release candidates on Jan 1 to 6, 2027, and v1.0.0 on Jan 7, 2027; v1.1 and v1.2 follow in Q1 2027](assets/roadmap.svg)
+![serpent roadmap: serpent-wrt ended at v0.7.0 and is archived; serpent ships v0.1.0 to v0.9.0 in December 2026, release candidates on Jan 1 to 6, 2027, and v1.0.0 on Jan 7, 2027; v1.1 and v1.2 follow in Q1 2027](assets/roadmap.svg)
+
+The serpent releases `v0.7.0` to `v0.9.0` are new releases of serpent. They
+are not the releases of the archived `serpent-wrt` line with the same numbers.
 
 Edit the diagram source in [assets/roadmap.drawio](assets/roadmap.drawio) with
 draw.io. Export it to SVG with the diagram embedded.
@@ -31,8 +34,11 @@ Tests of v0.6.0 found these limits in the conntrack-based sensor:
 | `v0.2.0` | Released Dec 2, 2026 | `ext_scan`, `brute_force`, `feed_match`; LAN hook for outbound feed matches; feed fetcher; summaries per source and window; JSON (ECS) log and syslog; CGNAT notice |
 | `v0.3.0` | Released Dec 3, 2026 | `.apk` packages for aarch64 and x86_64; `luci-app-serpent` status and settings; `serpent selftest`, `serpent audit`, ubus status; signed package feed |
 | `v0.4.0` | Released Dec 5, 2026 | One alert, then one summary for each window, for a continuous scan; syslog format and framing options; ucode rpcd plugin that reads status in process; LuCI translation template |
-| `v0.5.0` | Dec 18, 2026 | Detection coverage: results against a suite of attack techniques and benign traffic, detector fixes from those results, a list of attacks serpent does not detect, and a detection coverage document |
-| `v0.6.0` | Dec 20, 2026 | Install guide, supported hardware list, issue templates, privacy statement, soak test on a hardware router |
+| `v0.5.0` | Released Dec 7, 2026 | Detection coverage: results against a suite of attack techniques and benign traffic, detector fixes from those results, a list of attacks serpent does not detect, and a detection coverage document |
+| `v0.6.0` | Released Dec 19, 2026 | Install guide, supported hardware list, issue templates, privacy statement, 24 h soak test on a hardware router, parse-error counters by check, memory limits for the daemon |
+| `v0.7.0` | Dec 23, 2026 | Live Status page in LuCI: rates every 2 seconds, graphs of the last 5 minutes, process memory, and new detections without a page reload |
+| `v0.8.0` | Dec 27, 2026 | Slow scan and subnet scan checks in `ext_scan` |
+| `v0.9.0` | Dec 31, 2026 | Tool hint on scan alerts. Last feature release before `v1.0.0` |
 | `v1.0.0-rc.N` | Jan 1 to 6, 2027 | Release candidates. Release blockers only. Bugs found in earlier releases are fixed before the first candidate. |
 | `v1.0.0` | Jan 7, 2027 | First stable release |
 | `v1.1` | Q1 2027 | Prometheus `/metrics`, conntrack source for targets without eBPF, IPv6 cases in the VM replay, signed and attested release assets |
@@ -42,8 +48,11 @@ After `v1.0.0`, serpent is offered to the `openwrt/packages` feed.
 
 ### Research
 
-These topics are manual research. Each one ends with a short note and a
-decision: add it to a later release, or drop it. None of them blocks `v1.0.0`.
+These topics are research. Each one ends with a short note and a decision:
+add it to a later release, or drop it. None of them blocks `v1.0.0`. Work from
+the slow and distributed scan topic is planned for `v0.8.0`. Work from the
+passive fingerprint topic is planned for `v0.9.0`, if the research shows a
+reliable result.
 
 - TLS client fingerprints (JA3, JA4) and SSH client fingerprints (HASSH)
 - Slow and distributed scan detection
@@ -54,6 +63,7 @@ decision: add it to a later release, or drop it. None of them blocks `v1.0.0`.
 - Passive device fingerprints, and the traces that attack tools leave
 - How autonomous agents scan, and how to detect them
 - The effect of QUIC, ECH, and encrypted DNS on what a router can see
+- Logon attempts on one reused connection (for example FTP or HTTP keep-alive)
 
 ### v1.0.0 Exit Criteria
 
