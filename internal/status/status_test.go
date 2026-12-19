@@ -5,6 +5,7 @@ package status
 import (
 	"context"
 	"net"
+	"runtime"
 	"testing"
 	"time"
 
@@ -54,5 +55,8 @@ func TestReadRuntime(t *testing.T) {
 	r := ReadRuntime()
 	if r.HeapAlloc == 0 || r.HeapInuse < r.HeapAlloc || r.Sys < r.HeapInuse || r.Goroutines < 1 {
 		t.Fatalf("implausible runtime figures: %+v", r)
+	}
+	if runtime.GOOS == "linux" && r.RSS == 0 {
+		t.Fatal("RSS is 0 on Linux")
 	}
 }
