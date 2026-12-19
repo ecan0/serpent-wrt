@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0
 //
 // rpcd ucode plugin for the ubus object "serpent". rpcd-mod-ucode loads this
-// file at start. It runs the serpent binary for status, doctor, audit, and
-// selftest, and it reads the event log for events.
+// file at start. It runs the serpent binary for doctor, audit, and selftest,
+// it reads the daemon status API for status, and it reads the event log for
+// events. events can continue from a cursor that an earlier call returned.
 //
 // SERPENT_BIN and SERPENT_EVENTS override the default paths. The tests use
 // them.
 
 'use strict';
 
-import { popen, readfile } from 'fs';
+import { open, popen, stat } from 'fs';
 import { cursor } from 'uci';
 import * as socket from 'socket';
 
@@ -152,6 +153,74 @@ function clamp_limit(v) {
 	return v < min_limit ? min_limit : v > max_limit ? max_limit : v;
 }
 
+// parse_cursor returns null for no cursor, { ino, off } for a valid cursor,
+// and false for any other value. A cursor is "<inode>:<byte offset>".
+function parse_cursor(c) {
+	if (c == null || c == '')
+		return null;
+
+	const m = match(c, /^([0-9]+):([0-9]+)$/);
+	return m ? { ino: int(m[1]), off: int(m[2]) } : false;
+}
+
+// read_from reads the event log from byte off to the end. It returns null
+// when the file cannot be read, { ino, short: true } when off is after the
+// end, { rotated: true } when the sink renamed the file during the read, and
+// { ino, data } otherwise.
+function read_from(off) {
+	const st1 = stat(events_path);
+	if (!st1)
+		return null;
+	if (off > st1.size)
+		return { ino: st1.inode, short: true };
+
+	const fp = open(events_path, 'r');
+	if (!fp)
+		return null;
+	if (off > 0)
+		fp.seek(off);
+	const data = fp.read('all') ?? '';
+	fp.close();
+
+	const st2 = stat(events_path);
+	if (!st2 || st2.inode != st1.inode)
+		return { rotated: true };
+
+	return { ino: st1.inode, data };
+}
+
+// read_retry calls read_from once more when the file rotated during the read.
+function read_retry(off) {
+	const r = read_from(off);
+	return r?.rotated ? read_from(off) : r;
+}
+
+// complete returns data up to and with the last line feed. The sink can be
+// in the middle of a line, so a partial last line stays for the next call.
+function complete(data) {
+	const end = rindex(data, '\n');
+	return end < 0 ? '' : substr(data, 0, end + 1);
+}
+
+// parse_lines returns the last limit JSON objects in text, oldest first. It
+// skips blank lines and lines that are not JSON objects.
+function parse_lines(text, limit) {
+	const lines = split(text, '\n');
+	const out = [];
+
+	// Walk from the end, so a large file costs only the last lines.
+	for (let i = length(lines) - 1; i >= 0 && length(out) < limit; i--) {
+		if (trim(lines[i]) == '')
+			continue;
+
+		const ev = parse(lines[i]);
+		if (type(ev) == 'object')
+			unshift(out, ev);
+	}
+
+	return out;
+}
+
 const methods = {
 	status: {
 		call: function() {
@@ -184,24 +253,39 @@ const methods = {
 		}
 	},
 
+	// events returns the last limit events, oldest first, and a cursor. With
+	// the cursor of an earlier call, it returns only the events after it.
+	// reset is true when the call could not continue from a given cursor (the
+	// log rotated or the cursor is not valid). Then events holds the last
+	// limit events, as for a call without a cursor.
 	events: {
-		args: { limit: 0 },
+		args: { limit: 0, cursor: '' },
 		call: function(request) {
 			const limit = clamp_limit(request.args?.limit);
-			const lines = split(readfile(events_path) ?? '', '\n');
-			const out = [];
+			const cur = parse_cursor(request.args?.cursor);
 
-			// Walk from the end, so a large file costs only the last lines.
-			for (let i = length(lines) - 1; i >= 0 && length(out) < limit; i--) {
-				if (trim(lines[i]) == '')
-					continue;
-
-				const ev = parse(lines[i]);
-				if (type(ev) == 'object')
-					unshift(out, ev);
+			if (cur) {
+				const r = read_retry(cur.off);
+				if (r?.data != null && r.ino == cur.ino) {
+					const text = complete(r.data);
+					return {
+						events: parse_lines(text, limit),
+						cursor: `${r.ino}:${cur.off + length(text)}`,
+						reset: false
+					};
+				}
 			}
 
-			return { events: out };
+			const r = read_retry(0);
+			if (r?.data == null)
+				return { events: [], cursor: '', reset: cur !== null };
+
+			const text = complete(r.data);
+			return {
+				events: parse_lines(text, limit),
+				cursor: `${r.ino}:${length(text)}`,
+				reset: cur !== null
+			};
 		}
 	}
 };
