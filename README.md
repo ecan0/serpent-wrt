@@ -69,8 +69,11 @@ All settings are in `/etc/config/serpent`.
 
 The rpcd plugin exposes the ubus object `serpent`. Run
 `ubus call serpent status`, `ubus call serpent doctor`, or
-`ubus call serpent events '{"limit":20}'` (1 to 500, default 50). LuCI needs the
-`luci-app-serpent` ACL group to read these methods.
+`ubus call serpent events '{"limit":20}'` (1 to 500, default 50). The `events`
+reply has a `cursor`. Give it in the next call, for example
+`ubus call serpent events '{"cursor":"1234:5678"}'`, to get only the new events.
+When the log rotated, the reply has `reset` set to true and holds the last
+events. LuCI needs the `luci-app-serpent` ACL group to read these methods.
 
 ## Build
 

@@ -217,6 +217,7 @@ the memory that the process holds in RAM. It has two parts:
 
 The `runtime` object in `/status` shows the Go heap, the stacks, and the total
 memory from the system. Use it with `RssAnon` to see where the heap memory goes.
+The `rss` field in the same object is the RSS value of the daemon in bytes.
 
 ## Security
 

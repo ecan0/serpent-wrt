@@ -3,8 +3,9 @@
 'require poll';
 'require dom';
 'require serpent.common as common';
+'require serpent.live as live';
 
-const POLL_SECONDS = 10;
+const POLL_SECONDS = 2;
 const LOG_LINES = 100;
 const RECENT = 10;
 
@@ -144,6 +145,32 @@ function healthSection(st) {
 	return E('div', { class: 'cbi-section' }, [ E('h3', {}, _('Health')), ...children ]);
 }
 
+/* liveSection shows the rates of the last poll, their graphs, and the process figures. */
+function liveSection(st, ring, now) {
+	const rt = st.runtime || {};
+	const c = st.counters || {};
+	const sites = Object.entries(c.parse_sites || {}).filter(([ , n ]) => n > 0)
+		.map(([ name, n ]) => `${name}: ${n}`).join(', ');
+
+	return E('div', { class: 'cbi-section' }, [
+		E('h3', {}, _('Live')),
+		E('p', {}, _('Rates from the last poll. The graphs show the last 5 minutes.')),
+		common.table([ _('Rate'), _('Now'), _('Last 5 minutes') ], live.RATES.map(([ k, l ]) => common.row([
+			l,
+			live.formatRate(live.last(ring, k)),
+			live.sparkline(ring, k, now, l)
+		]))),
+		E('h3', {}, _('Process')),
+		common.table([ _('Item'), _('Value') ], [
+			common.row([ _('Memory (RSS)'), live.formatBytes(rt.rss) ]),
+			common.row([ _('Go heap'), live.formatBytes(rt.heap_alloc) ]),
+			common.row([ _('Goroutines'), rt.goroutines != null ? String(rt.goroutines) : '-' ]),
+			common.row([ _('Ring buffer drops'), String(c.ringbuf_drops || 0) ]),
+			common.row([ _('Parse errors by check'), sites || _('none') ])
+		])
+	]);
+}
+
 function noticesSection(st, loaded) {
 	const out = [];
 	if (st.cgnat)
@@ -231,19 +258,19 @@ function recentSection(events) {
 	]);
 }
 
-function overview(st, events) {
-	if (st.running === false)
-		return E('div', {}, [ healthSection(st) ]);
-
-	const loaded = (st.feeds || []).some((f) => f.entries > 0);
-	return E('div', {}, [
-		healthSection(st),
-		...noticesSection(st, loaded),
-		countersSection(st),
-		devicesSection(st.devices || []),
-		feedsSection(st.feeds || []),
-		recentSection(events)
-	]);
+/*
+	update redraws slot only when key changed. A null key always redraws.
+	Parts that do not change keep their elements, so the keyboard focus on a
+	link stays where it is.
+*/
+function update(slot, key, build) {
+	if (key !== null && slot.dataset.key === key)
+		return;
+	dom.content(slot, build());
+	if (key === null)
+		delete slot.dataset.key;
+	else
+		slot.dataset.key = key;
 }
 
 /* selftestSection holds the button. It is not redrawn by the poll. */
@@ -285,18 +312,86 @@ return view.extend({
 	handleReset: null,
 
 	load: function () {
-		return Promise.all([ common.callStatus(), common.callEvents(LOG_LINES) ]);
+		return Promise.all([ common.callStatus(), common.callEventsSince(LOG_LINES, '') ]);
 	},
 
 	render: function (data) {
-		const body = E('div');
-		const show = (res) => dom.content(body, overview(res[0], res[1]));
-		const refresh = () => Promise.all([ common.callStatus(), common.callEvents(LOG_LINES) ])
-			.then(show, (err) => dom.content(body, common.errorBox(_('Cannot read the sensor status: ') + common.errorText(err))));
+		const ring = [];
+		let base = null;
+		let events = [];
+		let cursor = '';
+		let busy = false;
 
-		show(data);
+		const slot = {};
+		[ 'error', 'health', 'live', 'notices', 'counters', 'devices', 'feeds', 'recent' ]
+			.forEach((name) => { slot[name] = E('div'); });
+
+		const apply = (st, reply) => {
+			const now = performance.now();
+
+			reply = reply || {};
+			events = reply.reset || !cursor
+				? (reply.events || [])
+				: events.concat(reply.events || []).slice(-LOG_LINES);
+			cursor = reply.cursor || '';
+
+			// A restart or a stopped daemon gives a gap in the graphs.
+			const r = live.sample(base, st, now);
+			base = r.base;
+			live.push(ring, r.point, now);
+
+			update(slot.health, JSON.stringify([ assess(st), st.version, st.started ]), () => healthSection(st));
+			if (st.running === false) {
+				[ 'live', 'notices', 'counters', 'devices', 'feeds', 'recent' ]
+					.forEach((name) => update(slot[name], '', () => ''));
+				return;
+			}
+
+			const loaded = (st.feeds || []).some((f) => f.entries > 0);
+			update(slot.live, null, () => liveSection(st, ring, now));
+			update(slot.notices, JSON.stringify([ st.cgnat, st.notices, loaded ]), () => noticesSection(st, loaded));
+			update(slot.counters, null, () => countersSection(st));
+			update(slot.devices, JSON.stringify(st.devices), () => devicesSection(st.devices || []));
+			update(slot.feeds, JSON.stringify(st.feeds), () => feedsSection(st.feeds || []));
+			update(slot.recent, cursor, () => recentSection(events));
+		};
+
+		const refresh = () => {
+			if (busy)
+				return Promise.resolve();
+			busy = true;
+			return Promise.all([ common.callStatus(), common.callEventsSince(LOG_LINES, cursor) ])
+				.then((res) => {
+					dom.content(slot.error, '');
+					apply(res[0], res[1]);
+				})
+				.catch((err) => {
+					const now = performance.now();
+					dom.content(slot.error, common.errorBox(_('Cannot read the sensor status: ') + common.errorText(err)));
+					live.push(ring, live.gap(now), now);
+					base = null;
+				})
+				.finally(() => { busy = false; });
+		};
+
+		apply(data[0], data[1]);
 		poll.add(refresh, POLL_SECONDS);
 
-		return E('div', {}, [ body, selftestSection() ]);
+		// The LuCI poll loop runs in a hidden tab too. Stop it there. The first
+		// poll after the pause shows a gap in the graphs.
+		document.addEventListener('visibilitychange', () => {
+			if (document.hidden) {
+				poll.remove(refresh);
+			}
+			else {
+				refresh();
+				poll.add(refresh, POLL_SECONDS);
+			}
+		});
+
+		return E('div', {}, [
+			slot.error, slot.health, slot.live, slot.notices, slot.counters,
+			slot.devices, slot.feeds, slot.recent, selftestSection()
+		]);
 	}
 });
