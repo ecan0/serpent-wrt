@@ -31,12 +31,17 @@ import (
 
 // Observation is one record from the kernel program.
 type Observation struct {
-	Time            time.Time  `json:"time"`
-	Interface       string     `json:"interface"`
-	Kind            string     `json:"kind"`      // "tcp_syn", "udp_new", "tcp_probe", or "feed"
-	Direction       string     `json:"direction"` // "inbound" or "outbound"
-	Transport       string     `json:"transport"` // "tcp", "udp", "icmp", "ipv6-icmp", or the protocol number
-	TCPFlags        uint8      `json:"tcp_flags,omitempty"`
+	Time      time.Time `json:"time"`
+	Interface string    `json:"interface"`
+	Kind      string    `json:"kind"`      // "tcp_syn", "udp_new", "tcp_probe", or "feed"
+	Direction string    `json:"direction"` // "inbound" or "outbound"
+	Transport string    `json:"transport"` // "tcp", "udp", "icmp", "ipv6-icmp", or the protocol number
+	TCPFlags  uint8     `json:"tcp_flags,omitempty"`
+	// TCPWindow, TCPHeaderLen (bytes), and TCPOpt0 (first option kind of a
+	// SYN) are 0 when the kernel did not read a full TCP header.
+	TCPWindow       uint16     `json:"tcp_window,omitempty"`
+	TCPHeaderLen    uint8      `json:"tcp_header_len,omitempty"`
+	TCPOpt0         uint8      `json:"tcp_opt0,omitempty"`
 	Source          netip.Addr `json:"source"`
 	SourcePort      uint16     `json:"source_port"`
 	Destination     netip.Addr `json:"destination"`
@@ -378,6 +383,9 @@ func Decode(ev bpf.Event, monoNow time.Duration, wallNow time.Time) Observation 
 	o := Observation{
 		Time:            wallNow.Add(time.Duration(ev.TsNs) - monoNow),
 		TCPFlags:        ev.TcpFlags,
+		TCPWindow:       ev.TcpWindow,
+		TCPHeaderLen:    ev.TcpHlen,
+		TCPOpt0:         ev.TcpOpt0,
 		SourcePort:      ev.Sport,
 		DestinationPort: ev.Dport,
 		FeedMask:        ev.FeedMask,
