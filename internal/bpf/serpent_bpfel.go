@@ -27,8 +27,11 @@ type serpentEvent struct {
 	Daddr     [16]uint8
 	FeedMask  uint32
 	Direction uint8
-	Pad       [3]uint8
-	_         [4]byte
+	TcpHlen   uint8
+	TcpOpt0   uint8
+	Pad       uint8
+	TcpWindow uint16
+	Pad2      [2]uint8
 }
 
 type serpentGlobalState struct {
