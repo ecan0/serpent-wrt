@@ -114,6 +114,9 @@ disconnected, the output health is not OK and shows the last error.
 | `serpent.targets` | long | number of distinct destination addresses |
 | `serpent.window_seconds` | long | length of the window |
 | `serpent.interface` | keyword | the interface that saw the traffic |
+| `serpent.variant` | keyword | `ext_scan` only: `slow` or `subnet`. The basic check leaves it out |
+| `serpent.source_prefix` | keyword | subnet scan only: the source network, for example `198.51.100.0/24`. `source.ip` is one member |
+| `serpent.sources` | long | subnet scan only: number of distinct source addresses |
 | `message` | text | a short text for people |
 
 A field is not in the JSON when it has no value.

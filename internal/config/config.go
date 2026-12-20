@@ -176,6 +176,9 @@ func (c *Config) detector(p *parser) {
 		d.ExtScan.Enabled = p.bool("enabled", d.ExtScan.Enabled)
 		d.ExtScan.DistinctPorts = p.int("distinct_ports", d.ExtScan.DistinctPorts)
 		d.ExtScan.Window = p.seconds("window_seconds", d.ExtScan.Window)
+		d.ExtScan.SlowPorts = p.int("slow_ports", d.ExtScan.SlowPorts)
+		d.ExtScan.SlowWindow = p.seconds("slow_window_seconds", d.ExtScan.SlowWindow)
+		d.ExtScan.SubnetPorts = p.int("subnet_ports", d.ExtScan.SubnetPorts)
 	case analyzer.RuleBruteForce:
 		d.BruteForce.Enabled = p.bool("enabled", d.BruteForce.Enabled)
 		d.BruteForce.Attempts = p.int("attempts", d.BruteForce.Attempts)
@@ -274,6 +277,12 @@ func (c *Config) validate() error {
 	d := c.Detectors
 	if d.ExtScan.DistinctPorts < 2 || d.ExtScan.Window <= 0 {
 		fail("ext_scan: distinct_ports must be 2 or more and window_seconds more than 0")
+	}
+	if n := d.ExtScan.SlowPorts; n != 0 && (n < 2 || n > analyzer.MaxVariantPorts || d.ExtScan.SlowWindow <= d.ExtScan.Window) {
+		fail("ext_scan: slow_ports must be 0, or 2 to %d with slow_window_seconds more than window_seconds", analyzer.MaxVariantPorts)
+	}
+	if n := d.ExtScan.SubnetPorts; n != 0 && (n < 2 || n > analyzer.MaxVariantPorts) {
+		fail("ext_scan: subnet_ports must be 0, or 2 to %d", analyzer.MaxVariantPorts)
 	}
 	if d.BruteForce.Attempts < 2 || d.BruteForce.DistinctHosts < 2 || d.BruteForce.Window <= 0 {
 		fail("brute_force: attempts and distinct_hosts must be 2 or more, window_seconds more than 0")

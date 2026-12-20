@@ -41,7 +41,7 @@ Tests of v0.6.0 found these limits in the conntrack-based sensor:
 | `v0.9.0` | Dec 31, 2026 | Tool hint on scan alerts. Last feature release before `v1.0.0` |
 | `v1.0.0-rc.N` | Jan 1 to 6, 2027 | Release candidates. Release blockers only. Bugs found in earlier releases are fixed before the first candidate. |
 | `v1.0.0` | Jan 7, 2027 | First stable release |
-| `v1.1` | Q1 2027 | Prometheus `/metrics`, conntrack source for targets without eBPF, IPv6 cases in the VM replay, signed and attested release assets |
+| `v1.1` | Q1 2027 | Block action (off by default), Prometheus `/metrics`, conntrack source for targets without eBPF, IPv6 cases in the VM replay, signed and attested release assets |
 | `v1.2` | Q1 2027 | Webhook and OTLP sinks, container image, measured evaluation on hardware |
 
 After `v1.0.0`, serpent is offered to the `openwrt/packages` feed.
@@ -74,9 +74,7 @@ reliable result.
   kernel maps stay inside a documented limit. The binary stays inside the CI
   size budget.
 - Each event validates against the ECS subset in [architecture.md](architecture.md).
-- With blocking enabled, a blocked source is dropped at WAN ingress, an
-  allowlisted address is never blocked, an expired entry stops dropping while the
-  daemon is stopped, and stopping the daemon detaches the programs.
+- Stopping the daemon detaches the programs.
 - Removing the package leaves no pin in `/sys/fs/bpf/serpent` and no attached program.
 
 ## Tests

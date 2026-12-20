@@ -251,6 +251,26 @@ The `rss` field in the same object is the RSS value of the daemon in bytes.
 - The policy keys `ext_scan` and `brute_force` on the source, not on the port. A
   source that tries many ports on several addresses gets one alert for each summary
   window, and the summary lists up to 32 ports.
+- `ext_scan` has two more checks. They use the same rule name and ATT&CK IDs,
+  and set `serpent.variant`:
+  - `slow`: one source hits 30 ports of one address in 10 minutes. It keeps
+    the source key of the policy, so a slow scan and a fast scan from one
+    source give one alert in a window. While the basic check reports a
+    source, the slow check stays quiet.
+  - `subnet`: two or more sources of one /24 (IPv4) or /48 (IPv6) network hit
+    40 ports of one address in 60 s. Sources that the basic check reports do
+    not count. Replies from game servers in one network to many NAT ports can
+    look like this. Three servers with 13 NAT ports each (39 ports) stay
+    below the default. The policy keys this check on the network, so the
+    members of the network give one alert. `serpent.source_prefix` holds the
+    network.
+  - The slow check keeps at most 512 keys and `slow_ports` ports for each key.
+    The subnet check keeps at most 128 keys and 64 (source, port) pairs for
+    each key. Together they use at most about 3.8 MB of heap.
+- Each detector state keeps its keys in the order of the last observation.
+  When a state is full, the key with the oldest observation goes first, with
+  no scan of all keys. New sources thus cost the same for each packet as
+  known sources.
 - A device that is deleted and recreated is detached for its absence plus
   about 1 s. serpent logs the removal about 1 s after the device is gone,
   and attaches about 1.0 to 1.2 s after the device returns (measured on

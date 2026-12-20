@@ -32,10 +32,18 @@ type Config struct {
 }
 
 // ExtScanConfig: one source probes many ports on one inbound destination.
+// Two variants use the same rule: the slow check counts the ports of one
+// source over SlowWindow, and the subnet check counts the ports that two or
+// more sources of one network probe on one destination in Window.
 type ExtScanConfig struct {
 	Enabled       bool
 	DistinctPorts int
 	Window        time.Duration
+	// SlowPorts is the port count of the slow check. Zero turns it off.
+	SlowPorts  int
+	SlowWindow time.Duration
+	// SubnetPorts is the port count of the subnet check. Zero turns it off.
+	SubnetPorts int
 }
 
 // BruteForceConfig: one source opens many connections to one port, or
@@ -55,7 +63,10 @@ type FeedMatchConfig struct {
 // DefaultConfig returns the defaults of the UCI configuration.
 func DefaultConfig() Config {
 	return Config{
-		ExtScan:    ExtScanConfig{Enabled: true, DistinctPorts: 15, Window: time.Minute},
+		ExtScan: ExtScanConfig{
+			Enabled: true, DistinctPorts: 15, Window: time.Minute,
+			SlowPorts: 30, SlowWindow: 10 * time.Minute, SubnetPorts: 40,
+		},
 		BruteForce: BruteForceConfig{Enabled: true, Attempts: 20, DistinctHosts: 5, Window: time.Minute},
 		FeedMatch:  FeedMatchConfig{Enabled: true},
 		Refresh:    150 * time.Second,
@@ -67,6 +78,28 @@ const MaxKeys = 4096
 
 // maxValues bounds the values kept for one key.
 const maxValues = 256
+
+// ext_scan variants.
+const (
+	VariantSlow   = "slow"
+	VariantSubnet = "subnet"
+)
+
+// Bounds of the variant state. The slow check keeps SlowPorts values for
+// each key. The subnet check keeps MaxVariantPorts (source, port) pairs for
+// each key. With all keys full of IPv6 values, the two trackers use about
+// 2.5 MB of heap at slow_ports 30 and 3.8 MB at 64 (measured on amd64).
+const (
+	slowMaxKeys     = 512
+	subnetMaxKeys   = 128
+	MaxVariantPorts = 64
+)
+
+// Network sizes of the subnet check.
+const (
+	subnetBits4 = 24
+	subnetBits6 = 48
+)
 
 // Detection is one detector result.
 type Detection struct {
@@ -85,16 +118,36 @@ type Detection struct {
 	// Continuing is set for a refresh of a source that is still active.
 	// Count is then the observations since the previous detection.
 	Continuing bool
+	// Variant is VariantSlow or VariantSubnet for an ext_scan variant, and
+	// empty for the basic checks.
+	Variant string
+	// SourcePrefix is the source network of a subnet scan. Source is then
+	// the member address of the last observation.
+	SourcePrefix netip.Prefix
+	// Sources is the number of distinct sources of a subnet scan.
+	Sources int
 }
 
 // Analyzer runs the enabled detectors.
 type Analyzer struct {
-	cfg   Config
-	scan  *tracker[scanKey, uint16]
-	brute *tracker[bruteKey, attempt]
+	cfg    Config
+	scan   *tracker[scanKey, uint16]
+	brute  *tracker[bruteKey, attempt]
+	slow   *tracker[scanKey, uint16]    // nil when the slow check is off
+	subnet *tracker[subnetKey, srcPort] // nil when the subnet check is off
 }
 
 type scanKey struct{ src, dst netip.Addr }
+
+type subnetKey struct {
+	pfx netip.Prefix
+	dst netip.Addr
+}
+
+type srcPort struct {
+	src  netip.Addr
+	port uint16
+}
 
 type bruteKey struct {
 	src  netip.Addr
@@ -108,11 +161,18 @@ type attempt struct {
 
 // New returns an Analyzer for cfg.
 func New(cfg Config) *Analyzer {
-	return &Analyzer{
+	a := &Analyzer{
 		cfg:   cfg,
-		scan:  newTracker[scanKey, uint16](cfg.ExtScan.Window),
-		brute: newTracker[bruteKey, attempt](cfg.BruteForce.Window),
+		scan:  newTracker[scanKey, uint16](cfg.ExtScan.Window, MaxKeys, maxValues),
+		brute: newTracker[bruteKey, attempt](cfg.BruteForce.Window, MaxKeys, maxValues),
 	}
+	if cfg.ExtScan.SlowPorts > 0 {
+		a.slow = newTracker[scanKey, uint16](cfg.ExtScan.SlowWindow, slowMaxKeys, cfg.ExtScan.SlowPorts)
+	}
+	if cfg.ExtScan.SubnetPorts > 0 {
+		a.subnet = newTracker[subnetKey, srcPort](cfg.ExtScan.Window, subnetMaxKeys, MaxVariantPorts)
+	}
+	return a
 }
 
 // Observe returns the detections that o completes.
@@ -133,8 +193,20 @@ func (a *Analyzer) Observe(o sensor.Observation) []Detection {
 		return out
 	}
 	if a.cfg.ExtScan.Enabled {
+		// The basic check runs first: the variants stay quiet for a source
+		// that the basic check reports.
 		if d, ok := a.extScan(o); ok {
 			out = append(out, d)
+		}
+		if a.slow != nil {
+			if d, ok := a.slowScan(o); ok {
+				out = append(out, d)
+			}
+		}
+		if a.subnet != nil {
+			if d, ok := a.subnetScan(o); ok {
+				out = append(out, d)
+			}
 		}
 	}
 	// Only SYNs count as brute force attempts. A probe is not a logon attempt.
@@ -189,6 +261,116 @@ func (a *Analyzer) extScan(o sensor.Observation) (Detection, bool) {
 		Transport: o.Transport, Source: o.Source, Destination: o.Destination,
 		Ports: ports, Count: n, FeedMask: o.FeedMask,
 	}, true
+}
+
+// basicFired reports whether the basic check reported src to dst and its key
+// is still live.
+func (a *Analyzer) basicFired(src, dst netip.Addr) bool {
+	e := a.scan.entries[scanKey{src, dst}]
+	return e != nil && e.fired
+}
+
+// slowScan finds one source that probes SlowPorts ports on one destination
+// in SlowWindow, at a rate below the basic check.
+func (a *Analyzer) slowScan(o sensor.Observation) (Detection, bool) {
+	k := scanKey{o.Source, o.Destination}
+	e := a.slow.add(k, o.DestinationPort, o.Time)
+	if a.basicFired(o.Source, o.Destination) {
+		// The basic check reports this pair. Start the slow refresh again
+		// from now, so that it does not repeat the basic detections.
+		e.fire(o.Time)
+		return Detection{}, false
+	}
+	d := Detection{
+		Rule: RuleExtScan, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
+		Transport: o.Transport, Source: o.Source, Destination: o.Destination,
+		FeedMask: o.FeedMask, Variant: VariantSlow,
+	}
+	if e.fired {
+		obs, ok := e.due(o.Time, a.cfg.Refresh)
+		if !ok {
+			return Detection{}, false
+		}
+		d.Ports, d.Count, d.Continuing = sortedKeys(e), obs, true
+		return d, true
+	}
+	n := e.count()
+	if n < a.cfg.ExtScan.SlowPorts {
+		return Detection{}, false
+	}
+	e.fire(o.Time)
+	d.Ports, d.Count = sortedKeys(e), n
+	return d, true
+}
+
+// subnetScan finds two or more sources of one /24 (IPv4) or /48 (IPv6)
+// network that together probe SubnetPorts ports on one destination in
+// Window. Sources that the basic check reports do not count, so one loud
+// scanner and a quiet neighbor do not give a second alert.
+func (a *Analyzer) subnetScan(o sensor.Observation) (Detection, bool) {
+	src := o.Source.Unmap()
+	bits := subnetBits6
+	if src.Is4() {
+		bits = subnetBits4
+	}
+	pfx, err := src.Prefix(bits)
+	if err != nil {
+		return Detection{}, false
+	}
+	e := a.subnet.add(subnetKey{pfx, o.Destination}, srcPort{o.Source, o.DestinationPort}, o.Time)
+	d := Detection{
+		Rule: RuleExtScan, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
+		Transport: o.Transport, Source: o.Source, Destination: o.Destination,
+		FeedMask: o.FeedMask, Variant: VariantSubnet, SourcePrefix: pfx,
+	}
+	if e.fired {
+		obs, ok := e.due(o.Time, a.cfg.Refresh)
+		if !ok {
+			return Detection{}, false
+		}
+		ports, sources := a.subnetSpread(e, o.Destination, false)
+		d.Ports, d.Sources, d.Count, d.Continuing = ports, sources, obs, true
+		return d, true
+	}
+	// Each port needs one pair or more, so fewer pairs than SubnetPorts
+	// cannot reach the count. This skips the spread for most observations.
+	if e.count() < a.cfg.ExtScan.SubnetPorts {
+		return Detection{}, false
+	}
+	ports, sources := a.subnetSpread(e, o.Destination, true)
+	if len(ports) < a.cfg.ExtScan.SubnetPorts || sources < 2 {
+		return Detection{}, false
+	}
+	e.fire(o.Time)
+	d.Ports, d.Sources, d.Count = ports, sources, len(ports)
+	return d, true
+}
+
+// subnetSpread returns the sorted distinct ports and the distinct sources
+// of a subnet key. With quiet set, it skips the sources that the basic check
+// reports for dst.
+func (a *Analyzer) subnetSpread(e *entry[srcPort], dst netip.Addr, quiet bool) ([]uint16, int) {
+	var ports []uint16
+	var srcs []netip.Addr
+	for v := range e.values {
+		if quiet && a.basicFired(v.src, dst) {
+			continue
+		}
+		if !slices.Contains(ports, v.port) {
+			ports = append(ports, v.port)
+		}
+		if !slices.Contains(srcs, v.src) {
+			srcs = append(srcs, v.src)
+		}
+	}
+	slices.Sort(ports)
+	return ports, len(srcs)
+}
+
+func sortedKeys(e *entry[uint16]) []uint16 {
+	ports := e.keys()
+	slices.Sort(ports)
+	return ports
 }
 
 func (a *Analyzer) bruteForce(o sensor.Observation) (Detection, bool) {
@@ -254,15 +436,45 @@ func (e *entry[V]) due(now time.Time, every time.Duration) (int, bool) {
 func (a *Analyzer) Prune(now time.Time) {
 	a.scan.prune(now)
 	a.brute.prune(now)
+	if a.slow != nil {
+		a.slow.prune(now)
+	}
+	if a.subnet != nil {
+		a.subnet.prune(now)
+	}
 }
 
 // Keys returns the number of tracked keys, for status.
-func (a *Analyzer) Keys() int { return len(a.scan.entries) + len(a.brute.entries) }
+func (a *Analyzer) Keys() int {
+	n := len(a.scan.entries) + len(a.brute.entries)
+	if a.slow != nil {
+		n += len(a.slow.entries)
+	}
+	if a.subnet != nil {
+		n += len(a.subnet.entries)
+	}
+	return n
+}
 
-// tracker keeps, for each key, the values seen in a sliding window.
+// tracker keeps, for each key, the values seen in a sliding window. It keeps
+// at most maxKeys keys and maxVals values for each key. A list in the order
+// of the last observation gives the key to remove when the tracker is full,
+// with no scan of all keys. Many new sources (a flood or a distributed scan)
+// thus cost the same for each packet as one source.
 type tracker[K comparable, V comparable] struct {
 	window  time.Duration
-	entries map[K]*entry[V]
+	maxKeys int
+	maxVals int
+	entries map[K]*node[K, V]
+	// head has the oldest last observation, tail the newest.
+	head, tail *node[K, V]
+}
+
+// node is the list element of one key.
+type node[K comparable, V comparable] struct {
+	entry[V]
+	key        K
+	prev, next *node[K, V]
 }
 
 type entry[V comparable] struct {
@@ -273,25 +485,29 @@ type entry[V comparable] struct {
 	obs      int       // observations since lastEmit
 }
 
-func newTracker[K comparable, V comparable](window time.Duration) *tracker[K, V] {
-	return &tracker[K, V]{window: window, entries: map[K]*entry[V]{}}
+func newTracker[K comparable, V comparable](window time.Duration, maxKeys, maxVals int) *tracker[K, V] {
+	return &tracker[K, V]{window: window, maxKeys: maxKeys, maxVals: maxVals, entries: map[K]*node[K, V]{}}
 }
 
 func (t *tracker[K, V]) add(k K, v V, now time.Time) *entry[V] {
-	e := t.entries[k]
-	if e == nil {
-		if len(t.entries) >= MaxKeys {
+	n := t.entries[k]
+	if n == nil {
+		if len(t.entries) >= t.maxKeys {
 			t.evictOldest()
 		}
-		e = &entry[V]{values: map[V]time.Time{}}
-		t.entries[k] = e
+		n = &node[K, V]{entry: entry[V]{values: map[V]time.Time{}}, key: k}
+		t.entries[k] = n
+	} else {
+		t.unlink(n)
 	}
+	t.pushBack(n)
+	e := &n.entry
 	for old, seen := range e.values {
 		if now.Sub(seen) > t.window {
 			delete(e.values, old)
 		}
 	}
-	if _, ok := e.values[v]; ok || len(e.values) < maxValues {
+	if _, ok := e.values[v]; ok || len(e.values) < t.maxVals {
 		e.values[v] = now
 	}
 	e.last = now
@@ -309,26 +525,45 @@ func (e *entry[V]) keys() []V {
 	return out
 }
 
+// prune removes the keys with no observation in the window. It checks each
+// key, so an observation time that goes back does not keep an old key.
 func (t *tracker[K, V]) prune(now time.Time) {
-	for k, e := range t.entries {
-		if now.Sub(e.last) > t.window {
+	for k, n := range t.entries {
+		if now.Sub(n.last) > t.window {
+			t.unlink(n)
 			delete(t.entries, k)
 		}
 	}
 }
 
+// evictOldest removes the key with the oldest observation.
 func (t *tracker[K, V]) evictOldest() {
-	var (
-		oldest K
-		at     time.Time
-		found  bool
-	)
-	for k, e := range t.entries {
-		if !found || e.last.Before(at) {
-			oldest, at, found = k, e.last, true
-		}
+	if n := t.head; n != nil {
+		t.unlink(n)
+		delete(t.entries, n.key)
 	}
-	if found {
-		delete(t.entries, oldest)
+}
+
+func (t *tracker[K, V]) unlink(n *node[K, V]) {
+	if n.prev != nil {
+		n.prev.next = n.next
+	} else {
+		t.head = n.next
 	}
+	if n.next != nil {
+		n.next.prev = n.prev
+	} else {
+		t.tail = n.prev
+	}
+	n.prev, n.next = nil, nil
+}
+
+func (t *tracker[K, V]) pushBack(n *node[K, V]) {
+	n.prev = t.tail
+	if t.tail != nil {
+		t.tail.next = n
+	} else {
+		t.head = n
+	}
+	t.tail = n
 }

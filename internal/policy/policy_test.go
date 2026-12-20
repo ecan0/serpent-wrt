@@ -225,3 +225,51 @@ func TestCloseStampsSummariesWithTheStopTime(t *testing.T) {
 		t.Fatalf("%d windows open after close", p.Open())
 	}
 }
+
+func subnet(member string, at time.Duration, sources int, ports ...uint16) analyzer.Detection {
+	d := scan(member, at, ports...)
+	d.Variant = analyzer.VariantSubnet
+	d.SourcePrefix = netip.MustParsePrefix("198.19.10.0/24")
+	d.Sources = sources
+	return d
+}
+
+// A subnet scan alerts once for its network. A basic scan from a member
+// address has its own key.
+func TestSubnetScanAlertsOncePerNetwork(t *testing.T) {
+	p := newPolicy(DefaultConfig())
+	evs := p.Handle(subnet("198.19.10.4", 0, 4, 1, 2, 3))
+	if len(evs) != 1 {
+		t.Fatalf("got %d events", len(evs))
+	}
+	e := evs[0]
+	if e.Serpent.Variant != "subnet" || e.Serpent.SourcePrefix != "198.19.10.0/24" || e.Serpent.Sources != 4 ||
+		e.Message != "subnet scan: 4 sources in 198.19.10.0/24 probed 3 ports on 192.0.2.1" {
+		t.Fatalf("event %+v %q", e.Serpent, e.Message)
+	}
+	if evs := p.Handle(subnet("198.19.10.9", time.Minute, 6, 4, 5, 6)); len(evs) != 0 {
+		t.Fatalf("second subnet detection gave %d events", len(evs))
+	}
+	if evs := p.Handle(scan("198.19.10.4", 2*time.Minute, 7, 8)); len(evs) != 1 || evs[0].Serpent.Variant != "" {
+		t.Fatalf("basic scan from a member: %+v", evs)
+	}
+	sums := p.Flush(t0.Add(10 * time.Minute))
+	if len(sums) != 1 || sums[0].Serpent.Sources != 6 || sums[0].Serpent.SourcePrefix != "198.19.10.0/24" ||
+		!strings.Contains(sums[0].Message, "from 198.19.10.0/24 ") {
+		t.Fatalf("summaries %+v", sums)
+	}
+}
+
+// A slow scan folds into the window of a basic scan from the same source.
+func TestSlowScanSharesTheSourceWindow(t *testing.T) {
+	p := newPolicy(DefaultConfig())
+	d := scan("198.51.100.7", 0, 1, 2, 3)
+	d.Variant = analyzer.VariantSlow
+	evs := p.Handle(d)
+	if len(evs) != 1 || evs[0].Serpent.Variant != "slow" || evs[0].Message != "slow scan: 198.51.100.7 probed 3 ports on 192.0.2.1" {
+		t.Fatalf("events %+v", evs)
+	}
+	if evs := p.Handle(scan("198.51.100.7", time.Minute, 4, 5)); len(evs) != 0 {
+		t.Fatalf("basic scan in the slow window gave %d events", len(evs))
+	}
+}

@@ -119,28 +119,43 @@ config sink 'syslog'
 
 func TestInvalidValues(t *testing.T) {
 	for name, in := range map[string]string{
-		"mode":           "config serpent 'main'\n\toption mode 'block'",
-		"boolean":        "config serpent 'main'\n\toption enabled 'maybe'",
-		"level":          "config serpent 'main'\n\toption log_level 'loud'",
-		"public api":     "config serpent 'main'\n\toption status_listen '0.0.0.0:9737'",
-		"bad address":    "config serpent 'main'\n\toption status_listen 'localhost'",
-		"no wan":         "config serpent 'main'\n\toption wan_zone ''",
-		"zero rate":      "config sensor 'sensor'\n\toption rate_per_source '0'",
-		"not a number":   "config sensor 'sensor'\n\toption burst_per_source 'many'",
-		"detector":       "config detector 'beacon'\n\toption enabled '1'",
-		"ext_scan ports": "config detector 'ext_scan'\n\toption distinct_ports '1'",
-		"suppress":       "config policy 'policy'\n\tlist suppress 'nope'",
-		"feed http":      "config feed 'x'\n\toption enabled '1'\n\toption url 'http://example.net/x'\n\toption refresh_seconds '3600'",
-		"feed refresh":   "config feed 'x'\n\toption enabled '1'\n\toption url 'https://example.net/x'\n\toption refresh_seconds '60'",
-		"feed no url":    "config feed 'x'\n\toption enabled '1'",
-		"syslog proto":   "config sink 'syslog'\n\toption enabled '1'\n\toption protocol 'smtp'\n\toption address 'h:514'",
-		"syslog address": "config sink 'syslog'\n\toption enabled '1'\n\toption address 'h'",
-		"syslog lan":     "config sink 'syslog'\n\toption enabled '1'\n\toption address 'h:514'\n\toption lan_identifiers 'show'",
-		"sink":           "config sink 'webhook'\n\toption enabled '1'",
+		"mode":            "config serpent 'main'\n\toption mode 'block'",
+		"boolean":         "config serpent 'main'\n\toption enabled 'maybe'",
+		"level":           "config serpent 'main'\n\toption log_level 'loud'",
+		"public api":      "config serpent 'main'\n\toption status_listen '0.0.0.0:9737'",
+		"bad address":     "config serpent 'main'\n\toption status_listen 'localhost'",
+		"no wan":          "config serpent 'main'\n\toption wan_zone ''",
+		"zero rate":       "config sensor 'sensor'\n\toption rate_per_source '0'",
+		"not a number":    "config sensor 'sensor'\n\toption burst_per_source 'many'",
+		"detector":        "config detector 'beacon'\n\toption enabled '1'",
+		"ext_scan ports":  "config detector 'ext_scan'\n\toption distinct_ports '1'",
+		"slow ports":      "config detector 'ext_scan'\n\toption slow_ports '1'",
+		"slow too many":   "config detector 'ext_scan'\n\toption slow_ports '65'",
+		"slow window":     "config detector 'ext_scan'\n\toption window_seconds '60'\n\toption slow_window_seconds '60'",
+		"subnet ports":    "config detector 'ext_scan'\n\toption subnet_ports '1'",
+		"subnet too many": "config detector 'ext_scan'\n\toption subnet_ports '65'",
+		"suppress":        "config policy 'policy'\n\tlist suppress 'nope'",
+		"feed http":       "config feed 'x'\n\toption enabled '1'\n\toption url 'http://example.net/x'\n\toption refresh_seconds '3600'",
+		"feed refresh":    "config feed 'x'\n\toption enabled '1'\n\toption url 'https://example.net/x'\n\toption refresh_seconds '60'",
+		"feed no url":     "config feed 'x'\n\toption enabled '1'",
+		"syslog proto":    "config sink 'syslog'\n\toption enabled '1'\n\toption protocol 'smtp'\n\toption address 'h:514'",
+		"syslog address":  "config sink 'syslog'\n\toption enabled '1'\n\toption address 'h'",
+		"syslog lan":      "config sink 'syslog'\n\toption enabled '1'\n\toption address 'h:514'\n\toption lan_identifiers 'show'",
+		"sink":            "config sink 'webhook'\n\toption enabled '1'",
 	} {
 		if _, err := parse(t, in); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+func TestScanVariantsCanBeOff(t *testing.T) {
+	c, err := parse(t, "config detector 'ext_scan'\n\toption slow_ports '0'\n\toption slow_window_seconds '1'\n\toption subnet_ports '0'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Detectors.ExtScan.SlowPorts != 0 || c.Detectors.ExtScan.SubnetPorts != 0 {
+		t.Fatalf("ext_scan %+v", c.Detectors.ExtScan)
 	}
 }
 

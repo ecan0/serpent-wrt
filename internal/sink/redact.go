@@ -81,6 +81,7 @@ func IsLAN(a netip.Addr) bool {
 //     and puts the hash in the address field.
 //   - threat.indicator.ip: both modes clear it. ECS has no indicator
 //     address field for the hash.
+//   - serpent.source_prefix: both modes clear a LAN network.
 //   - message: each hidden address in the text becomes "[lan]" (omit) or
 //     the hash (hash). Only a complete address matches: hiding
 //     192.168.1.1 does not change 192.168.1.10.
@@ -90,7 +91,7 @@ func (r Redactor) Apply(e event.Event) event.Event {
 	if r.Mode() == RedactNone {
 		return e
 	}
-	var buf [3]netip.Addr
+	var buf [4]netip.Addr
 	hidden := buf[:0]
 	e.Source, hidden = r.endpoint(e.Source, hidden)
 	e.Destination, hidden = r.endpoint(e.Destination, hidden)
@@ -100,6 +101,14 @@ func (r Redactor) Apply(e event.Event) event.Event {
 		ind.IP = netip.Addr{}
 		th.Indicator = &ind
 		e.Threat = &th
+	}
+	if e.Serpent != nil && e.Serpent.SourcePrefix != "" {
+		if pfx, err := netip.ParsePrefix(e.Serpent.SourcePrefix); err == nil && IsLAN(pfx.Addr()) {
+			hidden = append(hidden, pfx.Addr())
+			s := *e.Serpent
+			s.SourcePrefix = ""
+			e.Serpent = &s
+		}
 	}
 	if e.Message != "" {
 		for _, a := range hidden {

@@ -104,6 +104,14 @@ type SerpentInfo struct {
 	Targets      int      `json:"targets,omitempty"` // distinct destination addresses
 	WindowSec    int      `json:"window_seconds,omitempty"`
 	Interface    string   `json:"interface,omitempty"`
+	// Variant is the ext_scan variant: "slow" or "subnet". The basic check
+	// leaves it out.
+	Variant string `json:"variant,omitempty"`
+	// SourcePrefix is the source network of a subnet scan, for example
+	// "198.51.100.0/24". source.ip is then one member of the network.
+	SourcePrefix string `json:"source_prefix,omitempty"`
+	// Sources is the number of distinct sources of a subnet scan.
+	Sources int `json:"sources,omitempty"`
 }
 
 // NewObserver returns the observer block for this build.
