@@ -92,7 +92,7 @@ return view.extend({
 		o = s.option(form.Value, 'subnet_ports', _('Subnet scan ports'),
 			_('Ports that two or more sources of one /24 (IPv4) or /48 (IPv6) network must hit on one address in the window. 0 turns off the subnet scan check. Maximum 64.'));
 		o.datatype = 'or(0,range(2,64))';
-		o.placeholder = '30';
+		o.placeholder = '40';
 
 		s = m.section(form.NamedSection, 'brute_force', 'detector', _('Brute-force attempts'),
 			_('An alert when one source makes many attempts to one port, or tries the same port on several hosts, in the window.'));

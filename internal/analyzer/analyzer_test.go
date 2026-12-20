@@ -362,7 +362,7 @@ func TestSubnetScanFires(t *testing.T) {
 		t.Fatalf("detections %v", variants(got))
 	}
 	d := got[0]
-	if d.SourcePrefix != netip.MustParsePrefix("198.19.10.0/24") || d.Sources < 2 || d.Count != 30 || len(d.Ports) != 30 {
+	if d.SourcePrefix != netip.MustParsePrefix("198.19.10.0/24") || d.Sources < 2 || d.Count != 40 || len(d.Ports) != 40 {
 		t.Fatalf("detection %+v", d)
 	}
 }
@@ -396,16 +396,22 @@ func TestSubnetScanNeedsTwoQuietSourcesInOneNetwork(t *testing.T) {
 			}
 			return got
 		}, nil},
-		{"IPv6 /48", func(a *Analyzer) []Detection {
+		{"two sources cannot reach the count", func(a *Analyzer) []Detection {
 			var got []Detection
 			for p := range uint16(14) {
-				got = append(got, a.Observe(syn("2001:db8:1:1::1", "2001:db8:ff::1", 1, 1+p, 0))...)
-				got = append(got, a.Observe(syn("2001:db8:1:2::1", "2001:db8:ff::1", 1, 21+p, 0))...)
+				got = append(got, a.Observe(syn("198.19.10.1", "192.0.2.1", 1, 1+p, 0))...)
+				got = append(got, a.Observe(syn("198.19.10.2", "192.0.2.1", 1, 21+p, 0))...)
 			}
-			got = append(got, a.Observe(syn("2001:db8:1:3::1", "2001:db8:ff::1", 1, 50, 0))...)
-			got = append(got, a.Observe(syn("2001:db8:1:3::1", "2001:db8:ff::1", 1, 51, 0))...)
 			return got
-		}, []string{"ext_scan/subnet"}},
+		}, nil},
+		{"three game servers, 13 NAT ports each", func(a *Analyzer) []Detection {
+			var got []Detection
+			for i := range 390 {
+				srv := netip.AddrFrom4([4]byte{198, 19, 20, byte(11 + i%3)}).String()
+				got = append(got, a.Observe(udp(srv, "198.18.10.1", 27015, 40000+uint16(i%39), time.Duration(i)*100*time.Millisecond))...)
+			}
+			return got
+		}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -420,7 +426,7 @@ func TestSubnetScanNeedsTwoQuietSourcesInOneNetwork(t *testing.T) {
 func TestSubnetScanPrefixIPv6(t *testing.T) {
 	a := New(DefaultConfig())
 	var got []Detection
-	for p := range uint16(12) {
+	for p := range uint16(14) {
 		got = append(got, a.Observe(syn("2001:db8:1:1::1", "2001:db8:ff::1", 1, 1+p, 0))...)
 		got = append(got, a.Observe(syn("2001:db8:1:2::1", "2001:db8:ff::1", 1, 21+p, 0))...)
 		got = append(got, a.Observe(syn("2001:db8:1:3::1", "2001:db8:ff::1", 1, 41+p, 0))...)
@@ -431,10 +437,7 @@ func TestSubnetScanPrefixIPv6(t *testing.T) {
 }
 
 func TestVariantStateIsBounded(t *testing.T) {
-	cfg := DefaultConfig()
-	// brute_force keys on (source, port) and would hold 148,000 keys here.
-	cfg.BruteForce.Enabled = false
-	a := New(cfg)
+	a := New(DefaultConfig())
 	for i := range 2000 {
 		src := netip.AddrFrom4([4]byte{203, byte(i >> 8), byte(i), 1}).String()
 		for p := range uint16(MaxVariantPorts + 10) {
@@ -447,6 +450,9 @@ func TestVariantStateIsBounded(t *testing.T) {
 	if n := len(a.subnet.entries); n > subnetMaxKeys {
 		t.Fatalf("%d subnet keys, limit %d", n, subnetMaxKeys)
 	}
+	if n := len(a.brute.entries); n > MaxKeys {
+		t.Fatalf("%d brute_force keys, limit %d", n, MaxKeys)
+	}
 	for _, e := range a.slow.entries {
 		if e.count() > DefaultConfig().ExtScan.SlowPorts {
 			t.Fatalf("slow key holds %d ports", e.count())
@@ -456,5 +462,51 @@ func TestVariantStateIsBounded(t *testing.T) {
 		if e.count() > MaxVariantPorts {
 			t.Fatalf("subnet key holds %d pairs", e.count())
 		}
+	}
+}
+
+// A full tracker removes the key with the oldest observation. A key that
+// gets a new observation moves to the end.
+func TestTrackerEvictsLeastRecentKey(t *testing.T) {
+	tr := newTracker[int, int](time.Hour, 3, 4)
+	tr.add(1, 0, t0)
+	tr.add(2, 0, t0.Add(time.Second))
+	tr.add(3, 0, t0.Add(2*time.Second))
+	tr.add(1, 1, t0.Add(3*time.Second)) // 1 is now the newest
+	tr.add(4, 0, t0.Add(4*time.Second)) // removes 2
+	tr.add(5, 0, t0.Add(5*time.Second)) // removes 3
+	for _, k := range []int{2, 3} {
+		if tr.entries[k] != nil {
+			t.Fatalf("key %d kept", k)
+		}
+	}
+	for _, k := range []int{1, 4, 5} {
+		if tr.entries[k] == nil {
+			t.Fatalf("key %d removed", k)
+		}
+	}
+	tr.prune(t0.Add(time.Hour + 4*time.Second + time.Millisecond)) // 1 and 4 expire
+	if len(tr.entries) != 1 || tr.head != tr.entries[5] || tr.tail != tr.entries[5] {
+		t.Fatalf("after prune: %d keys, head %v", len(tr.entries), tr.head)
+	}
+	tr.add(6, 0, t0.Add(2*time.Hour))
+	tr.add(7, 0, t0.Add(2*time.Hour))
+	tr.add(8, 0, t0.Add(2*time.Hour)) // removes 5
+	if tr.entries[5] != nil || len(tr.entries) != 3 {
+		t.Fatalf("keys after refill: %d", len(tr.entries))
+	}
+}
+
+// BenchmarkObserveNewSources sends one SYN from each of many sources, so
+// each tracker stays full and removes a key for each packet.
+func BenchmarkObserveNewSources(b *testing.B) {
+	a := New(DefaultConfig())
+	obs := make([]sensor.Observation, 1<<16)
+	for i := range obs {
+		obs[i] = syn(netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)}).String(), "192.0.2.1", 1, uint16(i), time.Duration(i)*time.Microsecond)
+	}
+	b.ResetTimer()
+	for i := range b.N {
+		a.Observe(obs[i%len(obs)])
 	}
 }

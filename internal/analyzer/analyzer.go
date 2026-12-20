@@ -65,7 +65,7 @@ func DefaultConfig() Config {
 	return Config{
 		ExtScan: ExtScanConfig{
 			Enabled: true, DistinctPorts: 15, Window: time.Minute,
-			SlowPorts: 30, SlowWindow: 10 * time.Minute, SubnetPorts: 30,
+			SlowPorts: 30, SlowWindow: 10 * time.Minute, SubnetPorts: 40,
 		},
 		BruteForce: BruteForceConfig{Enabled: true, Attempts: 20, DistinctHosts: 5, Window: time.Minute},
 		FeedMatch:  FeedMatchConfig{Enabled: true},
@@ -88,7 +88,7 @@ const (
 // Bounds of the variant state. The slow check keeps SlowPorts values for
 // each key. The subnet check keeps MaxVariantPorts (source, port) pairs for
 // each key. With all keys full of IPv6 values, the two trackers use about
-// 2.4 MB of heap at slow_ports 30 and 3.7 MB at 64 (measured on amd64).
+// 2.5 MB of heap at slow_ports 30 and 3.8 MB at 64 (measured on amd64).
 const (
 	slowMaxKeys     = 512
 	subnetMaxKeys   = 128
@@ -457,12 +457,24 @@ func (a *Analyzer) Keys() int {
 }
 
 // tracker keeps, for each key, the values seen in a sliding window. It keeps
-// at most maxKeys keys and maxVals values for each key.
+// at most maxKeys keys and maxVals values for each key. A list in the order
+// of the last observation gives the key to remove when the tracker is full,
+// with no scan of all keys. Many new sources (a flood or a distributed scan)
+// thus cost the same for each packet as one source.
 type tracker[K comparable, V comparable] struct {
 	window  time.Duration
 	maxKeys int
 	maxVals int
-	entries map[K]*entry[V]
+	entries map[K]*node[K, V]
+	// head has the oldest last observation, tail the newest.
+	head, tail *node[K, V]
+}
+
+// node is the list element of one key.
+type node[K comparable, V comparable] struct {
+	entry[V]
+	key        K
+	prev, next *node[K, V]
 }
 
 type entry[V comparable] struct {
@@ -474,18 +486,22 @@ type entry[V comparable] struct {
 }
 
 func newTracker[K comparable, V comparable](window time.Duration, maxKeys, maxVals int) *tracker[K, V] {
-	return &tracker[K, V]{window: window, maxKeys: maxKeys, maxVals: maxVals, entries: map[K]*entry[V]{}}
+	return &tracker[K, V]{window: window, maxKeys: maxKeys, maxVals: maxVals, entries: map[K]*node[K, V]{}}
 }
 
 func (t *tracker[K, V]) add(k K, v V, now time.Time) *entry[V] {
-	e := t.entries[k]
-	if e == nil {
+	n := t.entries[k]
+	if n == nil {
 		if len(t.entries) >= t.maxKeys {
 			t.evictOldest()
 		}
-		e = &entry[V]{values: map[V]time.Time{}}
-		t.entries[k] = e
+		n = &node[K, V]{entry: entry[V]{values: map[V]time.Time{}}, key: k}
+		t.entries[k] = n
+	} else {
+		t.unlink(n)
 	}
+	t.pushBack(n)
+	e := &n.entry
 	for old, seen := range e.values {
 		if now.Sub(seen) > t.window {
 			delete(e.values, old)
@@ -509,26 +525,45 @@ func (e *entry[V]) keys() []V {
 	return out
 }
 
+// prune removes the keys with no observation in the window. It checks each
+// key, so an observation time that goes back does not keep an old key.
 func (t *tracker[K, V]) prune(now time.Time) {
-	for k, e := range t.entries {
-		if now.Sub(e.last) > t.window {
+	for k, n := range t.entries {
+		if now.Sub(n.last) > t.window {
+			t.unlink(n)
 			delete(t.entries, k)
 		}
 	}
 }
 
+// evictOldest removes the key with the oldest observation.
 func (t *tracker[K, V]) evictOldest() {
-	var (
-		oldest K
-		at     time.Time
-		found  bool
-	)
-	for k, e := range t.entries {
-		if !found || e.last.Before(at) {
-			oldest, at, found = k, e.last, true
-		}
+	if n := t.head; n != nil {
+		t.unlink(n)
+		delete(t.entries, n.key)
 	}
-	if found {
-		delete(t.entries, oldest)
+}
+
+func (t *tracker[K, V]) unlink(n *node[K, V]) {
+	if n.prev != nil {
+		n.prev.next = n.next
+	} else {
+		t.head = n.next
 	}
+	if n.next != nil {
+		n.next.prev = n.prev
+	} else {
+		t.tail = n.prev
+	}
+	n.prev, n.next = nil, nil
+}
+
+func (t *tracker[K, V]) pushBack(n *node[K, V]) {
+	n.prev = t.tail
+	if t.tail != nil {
+		t.tail.next = n
+	} else {
+		t.head = n
+	}
+	t.tail = n
 }

@@ -37,7 +37,7 @@ config detector 'ext_scan'
 	option slow_window_seconds '600'
 	# Scan from two or more addresses of one /24 (IPv4) or /48 (IPv6)
 	# network in window_seconds. 0 turns it off.
-	option subnet_ports '30'
+	option subnet_ports '40'
 
 config detector 'brute_force'
 	option enabled '1'

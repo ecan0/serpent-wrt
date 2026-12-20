@@ -45,7 +45,7 @@ All settings are in `/etc/config/serpent`.
 
 | Rule | Default trigger | Severity |
 | --- | --- | --- |
-| `ext_scan` | 15 destination ports from one source to one address in 60 s. Slow check: 30 ports in 10 min. Subnet check: 30 ports from two or more sources of one /24 (IPv4) or /48 (IPv6) network in 60 s | 3 |
+| `ext_scan` | 15 destination ports from one source to one address in 60 s. Slow check: 30 ports in 10 min. Subnet check: 40 ports from two or more sources of one /24 (IPv4) or /48 (IPv6) network in 60 s | 3 |
 | `brute_force` | 20 attempts to one port, or one port on 5 addresses, in 60 s | 5 |
 | `feed_match` | Traffic from a feed entry (inbound) or from the LAN to a feed entry (outbound) | 4 / 7 |
 
