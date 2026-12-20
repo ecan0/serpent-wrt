@@ -48,6 +48,7 @@ type Policy struct {
 type key struct {
 	rule      string
 	direction string
+	variant   string // VariantSubnet, else empty
 	src, dst  netip.Addr
 	port      uint16
 }
@@ -61,6 +62,7 @@ type window struct {
 	continuing bool
 	ports      map[uint16]bool
 	targets    int
+	sources    int
 	feedMask   uint32
 	count      int
 }
@@ -94,6 +96,13 @@ func (p *Policy) Handle(d analyzer.Detection) []event.Event {
 		k.dst = d.Destination
 		if d.Direction == "outbound" {
 			k.port = d.DestinationPort
+		}
+	case analyzer.RuleExtScan:
+		// A subnet scan keys on its network, so its members give one alert.
+		// A slow scan keeps the source key and folds into the window of a
+		// basic scan from the same source.
+		if d.Variant == analyzer.VariantSubnet {
+			k.variant, k.src = d.Variant, d.SourcePrefix.Addr()
 		}
 	}
 	// brute_force and ext_scan key on the source only. A sweep of one port on
@@ -201,6 +210,9 @@ func (w *window) merge(d analyzer.Detection) {
 	if d.Targets > w.targets {
 		w.targets = d.Targets
 	}
+	if d.Sources > w.sources {
+		w.sources = d.Sources
+	}
 	for _, pt := range d.Ports {
 		if len(w.ports) < maxSummaryPorts {
 			w.ports[pt] = true
@@ -218,8 +230,27 @@ func (p *Policy) alert(d analyzer.Detection) event.Event {
 		Observations: uint64(d.Count), Ports: capPorts(d.Ports), Targets: d.Targets,
 		WindowSec: int(p.cfg.SummaryWindow / time.Second), Interface: d.Interface,
 	}
+	variantInfo(e.Serpent, d, d.Sources)
 	e.Message = message(d, p.feedNames(d.FeedMask))
 	return e
+}
+
+// variantInfo sets the ext_scan variant fields of s.
+func variantInfo(s *event.SerpentInfo, d analyzer.Detection, sources int) {
+	s.Variant = d.Variant
+	if d.SourcePrefix.IsValid() {
+		s.SourcePrefix = d.SourcePrefix.String()
+		s.Sources = sources
+	}
+}
+
+// origin is the source text of a summary: the network of a subnet scan, else
+// the source address.
+func origin(d analyzer.Detection) string {
+	if d.SourcePrefix.IsValid() {
+		return d.SourcePrefix.String()
+	}
+	return d.Source.String()
 }
 
 // summary makes the event that folds the later detections of a window.
@@ -237,15 +268,16 @@ func (p *Policy) summary(w *window, now time.Time) event.Event {
 		Count: uint64(w.extra), Observations: uint64(w.count), Ports: ports, Targets: w.targets,
 		WindowSec: int(p.cfg.SummaryWindow / time.Second), Interface: d.Interface,
 	}
+	variantInfo(e.Serpent, d, w.sources)
 	if names := p.feedNames(w.feedMask); len(names) > 0 && e.Threat != nil && e.Threat.Indicator != nil {
 		e.Threat.Indicator.Provider = strings.Join(names, ",")
 	}
 	if w.continuing {
 		e.Message = fmt.Sprintf("summary: %s from %s still active: %d more detection(s) between %s and %s",
-			d.Rule, d.Source, w.extra, start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339))
+			d.Rule, origin(d), w.extra, start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339))
 	} else {
 		e.Message = fmt.Sprintf("summary: %d more %s detection(s) from %s between %s and %s",
-			w.extra, d.Rule, d.Source, start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339))
+			w.extra, d.Rule, origin(d), start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339))
 	}
 	return e
 }
@@ -305,6 +337,13 @@ func techniques(d analyzer.Detection) []string {
 func message(d analyzer.Detection, feeds []string) string {
 	switch d.Rule {
 	case analyzer.RuleExtScan:
+		switch d.Variant {
+		case analyzer.VariantSlow:
+			return fmt.Sprintf("slow scan: %s probed %d ports on %s", d.Source, d.Count, d.Destination)
+		case analyzer.VariantSubnet:
+			return fmt.Sprintf("subnet scan: %d sources in %s probed %d ports on %s",
+				d.Sources, d.SourcePrefix, d.Count, d.Destination)
+		}
 		return fmt.Sprintf("%s probed %d ports on %s", d.Source, d.Count, d.Destination)
 	case analyzer.RuleBruteForce:
 		if d.Targets > 1 {

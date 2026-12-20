@@ -262,3 +262,36 @@ func TestReplaceAddrSeveral(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestRedactorSourcePrefix(t *testing.T) {
+	hash, _ := NewRedactor(RedactHash, testKey)
+	cases := []struct {
+		pfx  string
+		keep bool
+	}{
+		{"10.1.2.0/24", false},
+		{"fd00:1:2::/48", false},
+		{"198.19.10.0/24", true},
+	}
+	for _, c := range cases {
+		addr := netip.MustParsePrefix(c.pfx).Addr()
+		in := event.Event{
+			Source:  &event.Endpoint{IP: addr.Next()},
+			Serpent: &event.SerpentInfo{SourcePrefix: c.pfx, Sources: 3},
+			Message: "subnet scan: 3 sources in " + c.pfx + " probed 30 ports on 192.0.2.1",
+		}
+		out := hash.Apply(in)
+		if in.Serpent.SourcePrefix != c.pfx {
+			t.Fatalf("%s: input changed", c.pfx)
+		}
+		if c.keep {
+			if out.Serpent.SourcePrefix != c.pfx || out.Message != in.Message {
+				t.Errorf("%s: changed to %q, %q", c.pfx, out.Serpent.SourcePrefix, out.Message)
+			}
+			continue
+		}
+		if out.Serpent.SourcePrefix != "" || out.Serpent.Sources != 3 || strings.Contains(out.Message, addr.String()) {
+			t.Errorf("%s: not hidden: %+v %q", c.pfx, out.Serpent, out.Message)
+		}
+	}
+}

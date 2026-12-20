@@ -7,11 +7,11 @@ msgstr "Content-Type: text/plain; charset=UTF-8\n"
 msgid "External scan"
 msgstr ""
 
-#: htdocs/luci-static/resources/serpent/common.js:57 htdocs/luci-static/resources/view/serpent/settings.js:82
+#: htdocs/luci-static/resources/serpent/common.js:57 htdocs/luci-static/resources/view/serpent/settings.js:97
 msgid "Brute-force attempts"
 msgstr ""
 
-#: htdocs/luci-static/resources/serpent/common.js:58 htdocs/luci-static/resources/view/serpent/settings.js:101
+#: htdocs/luci-static/resources/serpent/common.js:58 htdocs/luci-static/resources/view/serpent/settings.js:116
 msgid "Feed match"
 msgstr ""
 
@@ -176,7 +176,7 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:36 htdocs/luci-static/resources/view/serpent/settings.js:70 htdocs/luci-static/resources/view/serpent/settings.js:85 htdocs/luci-static/resources/view/serpent/settings.js:104 htdocs/luci-static/resources/view/serpent/settings.js:123 htdocs/luci-static/resources/view/serpent/settings.js:131
+#: htdocs/luci-static/resources/view/serpent/settings.js:36 htdocs/luci-static/resources/view/serpent/settings.js:70 htdocs/luci-static/resources/view/serpent/settings.js:100 htdocs/luci-static/resources/view/serpent/settings.js:119 htdocs/luci-static/resources/view/serpent/settings.js:138 htdocs/luci-static/resources/view/serpent/settings.js:146
 msgid "Enabled"
 msgstr ""
 
@@ -232,143 +232,167 @@ msgstr ""
 msgid "Ports that one source must hit in the window. Minimum 2."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:78 htdocs/luci-static/resources/view/serpent/settings.js:97
+#: htdocs/luci-static/resources/view/serpent/settings.js:78 htdocs/luci-static/resources/view/serpent/settings.js:112
 msgid "Window (seconds)"
 msgstr ""
 
+#: htdocs/luci-static/resources/view/serpent/settings.js:82
+msgid "Slow scan ports"
+msgstr ""
+
 #: htdocs/luci-static/resources/view/serpent/settings.js:83
+msgid "Ports that one source must hit in the slow window. 0 turns off the slow scan check. Maximum 64."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:87
+msgid "Slow window (seconds)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:88
+msgid "Must be longer than the window."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:92
+msgid "Subnet scan ports"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:93
+msgid "Ports that two or more sources of one /24 (IPv4) or /48 (IPv6) network must hit on one address in the window. 0 turns off the subnet scan check. Maximum 64."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/settings.js:98
 msgid "An alert when one source makes many attempts to one port, or tries the same port on several hosts, in the window."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:89
+#: htdocs/luci-static/resources/view/serpent/settings.js:104
 msgid "Attempts"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:89
+#: htdocs/luci-static/resources/view/serpent/settings.js:104
 msgid "Attempts from one source in the window. Minimum 2."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:93
+#: htdocs/luci-static/resources/view/serpent/settings.js:108
 msgid "Distinct hosts"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:93
+#: htdocs/luci-static/resources/view/serpent/settings.js:108
 msgid "Hosts that one source must reach in the window. Minimum 2."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:102
+#: htdocs/luci-static/resources/view/serpent/settings.js:117
 msgid "An alert when a source or a destination is in a loaded feed."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:108
+#: htdocs/luci-static/resources/view/serpent/settings.js:123
 msgid "Summaries"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:109
+#: htdocs/luci-static/resources/view/serpent/settings.js:124
 msgid "The first detection of a source makes an alert at once. Later detections in the window make one summary at its end."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:111
+#: htdocs/luci-static/resources/view/serpent/settings.js:126
 msgid "Summary window (seconds)"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:115
+#: htdocs/luci-static/resources/view/serpent/settings.js:130
 msgid "Suppressed sources"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:116
+#: htdocs/luci-static/resources/view/serpent/settings.js:131
 msgid "Addresses that never make an event, for example a monitoring service."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:123
+#: htdocs/luci-static/resources/view/serpent/settings.js:138
 msgid "Load this list. Off by default."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:128
+#: htdocs/luci-static/resources/view/serpent/settings.js:143
 msgid "Syslog output"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:129
+#: htdocs/luci-static/resources/view/serpent/settings.js:144
 msgid "Send events to a SIEM over syslog. Off by default."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:135
+#: htdocs/luci-static/resources/view/serpent/settings.js:150
 msgid "Protocol"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:135
+#: htdocs/luci-static/resources/view/serpent/settings.js:150
 msgid "udp, tcp, or tls."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:140
+#: htdocs/luci-static/resources/view/serpent/settings.js:155
 msgid "Address"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:140
+#: htdocs/luci-static/resources/view/serpent/settings.js:155
 msgid "Host and port of the syslog server."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:145
+#: htdocs/luci-static/resources/view/serpent/settings.js:160
 msgid "CA file"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:146
+#: htdocs/luci-static/resources/view/serpent/settings.js:161
 msgid "PEM file with the CA certificates for tls. Leave empty to use the system roots."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:151
+#: htdocs/luci-static/resources/view/serpent/settings.js:166
 msgid "Facility"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:156
+#: htdocs/luci-static/resources/view/serpent/settings.js:171
 msgid "Message format"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:157
+#: htdocs/luci-static/resources/view/serpent/settings.js:172
 msgid "Use BSD for Wazuh. It reads the program name in the header."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:158
+#: htdocs/luci-static/resources/view/serpent/settings.js:173
 msgid "RFC 5424 (standard)"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:159
+#: htdocs/luci-static/resources/view/serpent/settings.js:174
 msgid "BSD (Wazuh)"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:163
+#: htdocs/luci-static/resources/view/serpent/settings.js:178
 msgid "TCP framing"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:164
+#: htdocs/luci-static/resources/view/serpent/settings.js:179
 msgid "Use line feed for Wazuh. Octet counting is the standard."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:165
+#: htdocs/luci-static/resources/view/serpent/settings.js:180
 msgid "Octet counting (standard)"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:166
+#: htdocs/luci-static/resources/view/serpent/settings.js:181
 msgid "Line feed (Wazuh)"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:171
+#: htdocs/luci-static/resources/view/serpent/settings.js:186
 msgid "LAN addresses"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:172
+#: htdocs/luci-static/resources/view/serpent/settings.js:187
 msgid "Change LAN addresses before an event leaves the router."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:173
+#: htdocs/luci-static/resources/view/serpent/settings.js:188
 msgid "Send as they are"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:174
+#: htdocs/luci-static/resources/view/serpent/settings.js:189
 msgid "Remove"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/settings.js:175
+#: htdocs/luci-static/resources/view/serpent/settings.js:190
 msgid "Send a keyed hash"
 msgstr ""
 

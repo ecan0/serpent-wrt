@@ -79,6 +79,21 @@ return view.extend({
 		o.datatype = 'range(1,86400)';
 		o.placeholder = '60';
 
+		o = s.option(form.Value, 'slow_ports', _('Slow scan ports'),
+			_('Ports that one source must hit in the slow window. 0 turns off the slow scan check. Maximum 64.'));
+		o.datatype = 'or(0,range(2,64))';
+		o.placeholder = '30';
+
+		o = s.option(form.Value, 'slow_window_seconds', _('Slow window (seconds)'),
+			_('Must be longer than the window.'));
+		o.datatype = 'range(2,86400)';
+		o.placeholder = '600';
+
+		o = s.option(form.Value, 'subnet_ports', _('Subnet scan ports'),
+			_('Ports that two or more sources of one /24 (IPv4) or /48 (IPv6) network must hit on one address in the window. 0 turns off the subnet scan check. Maximum 64.'));
+		o.datatype = 'or(0,range(2,64))';
+		o.placeholder = '30';
+
 		s = m.section(form.NamedSection, 'brute_force', 'detector', _('Brute-force attempts'),
 			_('An alert when one source makes many attempts to one port, or tries the same port on several hosts, in the window.'));
 
