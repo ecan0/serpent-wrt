@@ -10,7 +10,10 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"runtime"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ecan0/serpent-wrt/internal/feed"
@@ -47,6 +50,9 @@ type Runtime struct {
 	Sys          uint64 `json:"sys"`
 	NumGC        uint32 `json:"num_gc"`
 	Goroutines   int    `json:"goroutines"`
+	// RSS is the resident set size of the process in bytes, from
+	// /proc/self/statm. Zero when it cannot be read.
+	RSS uint64 `json:"rss,omitempty"`
 }
 
 // ReadRuntime reads the memory figures of this process. It stops the world
@@ -57,7 +63,27 @@ func ReadRuntime() Runtime {
 	return Runtime{
 		HeapAlloc: m.HeapAlloc, HeapInuse: m.HeapInuse, HeapIdle: m.HeapIdle, HeapReleased: m.HeapReleased,
 		StackInuse: m.StackInuse, Sys: m.Sys, NumGC: m.NumGC, Goroutines: runtime.NumGoroutine(),
+		RSS: readRSS(),
 	}
+}
+
+// readRSS returns the resident set size of this process in bytes. The second
+// field of /proc/self/statm is the resident page count. It returns 0 when the
+// file cannot be read or parsed.
+func readRSS() uint64 {
+	b, err := os.ReadFile("/proc/self/statm")
+	if err != nil {
+		return 0
+	}
+	fields := strings.Fields(string(b))
+	if len(fields) < 2 {
+		return 0
+	}
+	pages, err := strconv.ParseUint(fields[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return pages * uint64(os.Getpagesize())
 }
 
 // Pipeline counts the work after the kernel program.

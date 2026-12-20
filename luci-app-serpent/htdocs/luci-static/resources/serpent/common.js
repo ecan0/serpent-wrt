@@ -31,6 +31,15 @@ const callEvents = rpc.declare({
 	expect: { events: [] }
 });
 
+// callEventsSince returns { events, cursor, reset }. Give the cursor of the
+// previous reply to get only the new events.
+const callEventsSince = rpc.declare({
+	object: 'serpent',
+	method: 'events',
+	params: [ 'limit', 'cursor' ],
+	expect: { '': {} }
+});
+
 const callAudit = rpc.declare({
 	object: 'serpent',
 	method: 'audit',
@@ -113,6 +122,7 @@ function alerts(events) {
 return baseclass.extend({
 	callStatus,
 	callEvents,
+	callEventsSince,
 	callAudit,
 	callSelftest,
 	formatTime,

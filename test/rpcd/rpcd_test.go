@@ -143,7 +143,7 @@ func TestList(t *testing.T) {
 		"doctor":   map[string]any{},
 		"audit":    map[string]any{},
 		"selftest": map[string]any{},
-		"events":   map[string]any{"limit": float64(0)},
+		"events":   map[string]any{"limit": float64(0), "cursor": ""},
 	}
 	if got := decodeObject(t, out); !reflect.DeepEqual(got, want) {
 		t.Errorf("list = %v, want %v", got, want)
@@ -404,9 +404,176 @@ func TestEventsMissingFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("events (no file): %s", strings.TrimSpace(out))
-	events, ok := decodeObject(t, out)["events"].([]any)
-	if !ok || len(events) != 0 {
-		t.Errorf("events = %s, want an empty array", out)
+	seqs, cursor, reset := eventsReply(t, out)
+	if len(seqs) != 0 || cursor != "" || reset {
+		t.Errorf("no cursor: got %s, want no events, empty cursor, reset false", out)
+	}
+
+	out, err = f.call("events", `{"limit":5,"cursor":"1:0"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seqs, cursor, reset = eventsReply(t, out)
+	if len(seqs) != 0 || cursor != "" || !reset {
+		t.Errorf("with cursor: got %s, want no events, empty cursor, reset true", out)
+	}
+}
+
+// appendEvents appends event lines numbered from to to to the events file.
+func appendEvents(t *testing.T, path string, from, to int) {
+	t.Helper()
+	var b strings.Builder
+	for i := from; i <= to; i++ {
+		fmt.Fprintf(&b, "{\"seq\":%d}\n", i)
+	}
+	appendText(t, path, b.String())
+}
+
+func appendText(t *testing.T, path, text string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// eventsReply returns the seq values, the cursor, and the reset flag of an
+// events reply.
+func eventsReply(t *testing.T, out string) ([]float64, string, bool) {
+	t.Helper()
+	obj := decodeObject(t, out)
+	cursor, ok := obj["cursor"].(string)
+	if !ok {
+		t.Fatalf("cursor is not a string: %s", out)
+	}
+	reset, ok := obj["reset"].(bool)
+	if !ok {
+		t.Fatalf("reset is not a boolean: %s", out)
+	}
+	return eventSeqs(t, out), cursor, reset
+}
+
+// callEvents calls events with limit and cursor and decodes the reply.
+func (f *fixture) callEvents(t *testing.T, limit int, cursor string) ([]float64, string, bool) {
+	t.Helper()
+	args, err := json.Marshal(map[string]any{"limit": limit, "cursor": cursor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.call("events", string(args))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return eventsReply(t, out)
+}
+
+func seqRange(from, to int) []float64 {
+	out := []float64{}
+	for i := from; i <= to; i++ {
+		out = append(out, float64(i))
+	}
+	return out
+}
+
+func TestEventsCursorNewLines(t *testing.T) {
+	f := newFixture(t, "")
+	writeEvents(t, f.events, 3)
+
+	seqs, c1, reset := f.callEvents(t, 50, "")
+	if !reflect.DeepEqual(seqs, seqRange(1, 3)) || c1 == "" || reset {
+		t.Fatalf("first call: seqs %v, cursor %q, reset %v", seqs, c1, reset)
+	}
+
+	appendEvents(t, f.events, 4, 5)
+	seqs, c2, reset := f.callEvents(t, 50, c1)
+	if !reflect.DeepEqual(seqs, seqRange(4, 5)) || c2 == c1 || reset {
+		t.Fatalf("second call: seqs %v, cursor %q (first %q), reset %v", seqs, c2, c1, reset)
+	}
+
+	seqs, c3, reset := f.callEvents(t, 50, c2)
+	if len(seqs) != 0 || c3 != c2 || reset {
+		t.Fatalf("third call: seqs %v, cursor %q (want %q), reset %v", seqs, c3, c2, reset)
+	}
+}
+
+func TestEventsCursorPartialLine(t *testing.T) {
+	f := newFixture(t, "")
+	writeEvents(t, f.events, 3)
+	_, c1, _ := f.callEvents(t, 50, "")
+
+	appendText(t, f.events, `{"seq":4}`)
+	seqs, c2, reset := f.callEvents(t, 50, c1)
+	if len(seqs) != 0 || c2 != c1 || reset {
+		t.Fatalf("partial line: seqs %v, cursor %q (want %q), reset %v", seqs, c2, c1, reset)
+	}
+
+	appendText(t, f.events, "\n")
+	seqs, _, reset = f.callEvents(t, 50, c2)
+	if !reflect.DeepEqual(seqs, []float64{4}) || reset {
+		t.Fatalf("complete line: seqs %v, reset %v", seqs, reset)
+	}
+}
+
+func TestEventsCursorLimit(t *testing.T) {
+	f := newFixture(t, "")
+	writeEvents(t, f.events, 2)
+	_, c1, _ := f.callEvents(t, 50, "")
+
+	appendEvents(t, f.events, 3, 12)
+	seqs, c2, reset := f.callEvents(t, 3, c1)
+	if !reflect.DeepEqual(seqs, seqRange(10, 12)) || reset {
+		t.Fatalf("seqs %v, reset %v, want 10 to 12", seqs, reset)
+	}
+	// The cursor moves past every line read, not only the returned ones.
+	if seqs, _, _ := f.callEvents(t, 50, c2); len(seqs) != 0 {
+		t.Fatalf("after the limited call: seqs %v, want none", seqs)
+	}
+}
+
+func TestEventsCursorRotation(t *testing.T) {
+	f := newFixture(t, "")
+	writeEvents(t, f.events, 5)
+	_, c1, _ := f.callEvents(t, 50, "")
+
+	if err := os.Rename(f.events, f.events+".1"); err != nil {
+		t.Fatal(err)
+	}
+	appendEvents(t, f.events, 1, 2)
+	seqs, c2, reset := f.callEvents(t, 50, c1)
+	if !reflect.DeepEqual(seqs, seqRange(1, 2)) || !reset || c2 == "" || c2 == c1 {
+		t.Fatalf("seqs %v, cursor %q (old %q), reset %v", seqs, c2, c1, reset)
+	}
+}
+
+func TestEventsCursorTruncated(t *testing.T) {
+	f := newFixture(t, "")
+	writeEvents(t, f.events, 5)
+	_, c1, _ := f.callEvents(t, 50, "")
+
+	if err := os.Truncate(f.events, 0); err != nil {
+		t.Fatal(err)
+	}
+	appendEvents(t, f.events, 7, 7)
+	seqs, _, reset := f.callEvents(t, 50, c1)
+	if !reflect.DeepEqual(seqs, []float64{7}) || !reset {
+		t.Fatalf("seqs %v, reset %v", seqs, reset)
+	}
+}
+
+func TestEventsCursorBad(t *testing.T) {
+	f := newFixture(t, "")
+	writeEvents(t, f.events, 4)
+	for _, c := range []string{"x", "12", "1:2:3", "-1:0"} {
+		seqs, cursor, reset := f.callEvents(t, 2, c)
+		if !reflect.DeepEqual(seqs, seqRange(3, 4)) || !reset || cursor == "" {
+			t.Errorf("cursor %q: seqs %v, cursor %q, reset %v", c, seqs, cursor, reset)
+		}
 	}
 }
 
