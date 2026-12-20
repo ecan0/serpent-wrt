@@ -112,6 +112,9 @@ type SerpentInfo struct {
 	SourcePrefix string `json:"source_prefix,omitempty"`
 	// Sources is the number of distinct sources of a subnet scan.
 	Sources int `json:"sources,omitempty"`
+	// ToolHint names the scan tool that the SYNs look like, for example
+	// "nmap". It is a guess from TCP header fields that a tool can change.
+	ToolHint string `json:"tool_hint,omitempty"`
 }
 
 // NewObserver returns the observer block for this build.

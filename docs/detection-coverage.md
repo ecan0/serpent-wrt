@@ -58,6 +58,12 @@ the four fixed scans, which now give an `ext_scan` alert.
 | Scan from 10 sources, 10 ports each | `nmap -S` | Not detected | Fixed in `v0.8.0` by the subnet check, when the sources are in one /24 (IPv4) or /48 (IPv6) network. Sources in different networks are not detected. |
 | 14 ports in 60 s | `nmap` | Not detected (expected) | Below the limit. |
 
+From `v0.9.0`, an `ext_scan` alert names the tool when the SYNs look like
+`nmap -sS` or `masscan` (`serpent.tool_hint`, and "looks like nmap" in the
+message). The hint is a guess from the TCP window, the header length, and
+the first option. A tool can change these fields. A `connect()` scan and a
+scan in fragments get no hint.
+
 ## Password Attacks (`brute_force`, ATT&CK T1110)
 
 `brute_force` fires when one source makes 20 connection attempts to one port in 60 s,
