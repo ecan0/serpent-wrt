@@ -54,8 +54,8 @@ the four fixed scans, which now give an `ext_scan` alert.
 | SYN scan in 8-byte fragments | `nmap -f` | Not detected | Fixed in `v0.5.0`. Detected after about 0.4 s and 14 packets. |
 | ACK scan | `nmap -sA` | Not detected | Limit. A bare ACK looks like normal traffic. |
 | UDP scan from a source port below 1024 | `nmap -sU -g 53` | Not detected | Limit. Replies from DNS, NTP, and QUIC servers come from these ports. |
-| Slow scan, one port each 5 s | `nmap --scan-delay 5s` | Not detected | Limit. Fewer than 15 ports in each 60 s window. |
-| Scan from 10 sources, 10 ports each | `nmap -S` | Not detected | Limit. Each source stays below 15 ports. |
+| Slow scan, one port each 5 s | `nmap --scan-delay 5s` | Not detected | Fixed in `v0.8.0` by the slow check: 30 ports in 10 minutes. |
+| Scan from 10 sources, 10 ports each | `nmap -S` | Not detected | Fixed in `v0.8.0` by the subnet check, when the sources are in one /24 (IPv4) or /48 (IPv6) network. Sources in different networks are not detected. |
 | 14 ports in 60 s | `nmap` | Not detected (expected) | Below the limit. |
 
 ## Password Attacks (`brute_force`, ATT&CK T1110)
