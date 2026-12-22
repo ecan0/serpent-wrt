@@ -76,8 +76,14 @@ func DefaultConfig() Config {
 // MaxKeys bounds the state of each detector. The oldest key goes first.
 const MaxKeys = 4096
 
-// maxValues bounds the values kept for one key.
-const maxValues = 256
+// MaxValues is the largest threshold of the basic checks. A key keeps as many
+// values as its threshold needs, so a larger threshold could never be reached
+// in bounded memory.
+const MaxValues = 256
+
+// minValues is the least number of values for a key of the basic checks. It
+// equals the port list of an alert.
+const minValues = 32
 
 // ext_scan variants.
 const (
@@ -163,8 +169,8 @@ type attempt struct {
 func New(cfg Config) *Analyzer {
 	a := &Analyzer{
 		cfg:   cfg,
-		scan:  newTracker[scanKey, uint16](cfg.ExtScan.Window, MaxKeys, maxValues),
-		brute: newTracker[bruteKey, attempt](cfg.BruteForce.Window, MaxKeys, maxValues),
+		scan:  newTracker[scanKey, uint16](cfg.ExtScan.Window, MaxKeys, max(cfg.ExtScan.DistinctPorts, minValues)),
+		brute: newTracker[bruteKey, attempt](cfg.BruteForce.Window, MaxKeys, max(cfg.BruteForce.Attempts, cfg.BruteForce.DistinctHosts, minValues)),
 	}
 	if cfg.ExtScan.SlowPorts > 0 {
 		a.slow = newTracker[scanKey, uint16](cfg.ExtScan.SlowWindow, slowMaxKeys, cfg.ExtScan.SlowPorts)
@@ -352,7 +358,8 @@ func (a *Analyzer) subnetScan(o sensor.Observation) (Detection, bool) {
 func (a *Analyzer) subnetSpread(e *entry[srcPort], dst netip.Addr, quiet bool) ([]uint16, int) {
 	var ports []uint16
 	var srcs []netip.Addr
-	for v := range e.values {
+	for _, s := range e.values {
+		v := s.v
 		if quiet && a.basicFired(v.src, dst) {
 			continue
 		}
@@ -378,8 +385,8 @@ func (a *Analyzer) bruteForce(o sensor.Observation) (Detection, bool) {
 	e := a.brute.add(k, attempt{o.Destination, o.SourcePort}, o.Time)
 	cfg := a.cfg.BruteForce
 	hosts := map[netip.Addr]bool{}
-	for v := range e.values {
-		hosts[v.dst] = true
+	for _, s := range e.values {
+		hosts[s.v.dst] = true
 	}
 	if e.fired {
 		obs, ok := e.due(o.Time, a.cfg.Refresh)
@@ -465,6 +472,7 @@ type tracker[K comparable, V comparable] struct {
 	window  time.Duration
 	maxKeys int
 	maxVals int
+	base    time.Time // time of the first observation; seen.at counts from it
 	entries map[K]*node[K, V]
 	// head has the oldest last observation, tail the newest.
 	head, tail *node[K, V]
@@ -477,8 +485,15 @@ type node[K comparable, V comparable] struct {
 	prev, next *node[K, V]
 }
 
+// seen is one value and the time of its last observation. A slice of seen uses
+// much less memory than a map for the few values of one key.
+type seen[V comparable] struct {
+	v  V
+	at time.Duration // from tracker.base
+}
+
 type entry[V comparable] struct {
-	values   map[V]time.Time
+	values   []seen[V]
 	last     time.Time
 	fired    bool      // the detection fired; it fires again after the key expires
 	lastEmit time.Time // time of the last detection for this key
@@ -490,26 +505,35 @@ func newTracker[K comparable, V comparable](window time.Duration, maxKeys, maxVa
 }
 
 func (t *tracker[K, V]) add(k K, v V, now time.Time) *entry[V] {
+	if t.base.IsZero() {
+		t.base = now
+	}
 	n := t.entries[k]
 	if n == nil {
 		if len(t.entries) >= t.maxKeys {
 			t.evictOldest()
 		}
-		n = &node[K, V]{entry: entry[V]{values: map[V]time.Time{}}, key: k}
+		n = &node[K, V]{key: k}
 		t.entries[k] = n
 	} else {
 		t.unlink(n)
 	}
 	t.pushBack(n)
 	e := &n.entry
-	for old, seen := range e.values {
-		if now.Sub(seen) > t.window {
-			delete(e.values, old)
+	at, known := now.Sub(t.base), false
+	live := e.values[:0]
+	for _, s := range e.values {
+		if s.v == v {
+			s.at, known = at, true
+		}
+		if at-s.at <= t.window {
+			live = append(live, s)
 		}
 	}
-	if _, ok := e.values[v]; ok || len(e.values) < t.maxVals {
-		e.values[v] = now
+	if !known && len(live) < t.maxVals {
+		live = append(live, seen[V]{v, at})
 	}
+	e.values = live
 	e.last = now
 	e.obs++
 	return e
@@ -519,8 +543,8 @@ func (e *entry[V]) count() int { return len(e.values) }
 
 func (e *entry[V]) keys() []V {
 	out := make([]V, 0, len(e.values))
-	for v := range e.values {
-		out = append(out, v)
+	for _, s := range e.values {
+		out = append(out, s.v)
 	}
 	return out
 }

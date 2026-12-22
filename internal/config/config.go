@@ -275,8 +275,8 @@ func (c *Config) validate() error {
 		fail("sensor values must be greater than 0")
 	}
 	d := c.Detectors
-	if d.ExtScan.DistinctPorts < 2 || d.ExtScan.Window <= 0 {
-		fail("ext_scan: distinct_ports must be 2 or more and window_seconds more than 0")
+	if n := d.ExtScan.DistinctPorts; n < 2 || n > analyzer.MaxValues || d.ExtScan.Window <= 0 {
+		fail("ext_scan: distinct_ports must be 2 to %d and window_seconds more than 0", analyzer.MaxValues)
 	}
 	if n := d.ExtScan.SlowPorts; n != 0 && (n < 2 || n > analyzer.MaxVariantPorts || d.ExtScan.SlowWindow <= d.ExtScan.Window) {
 		fail("ext_scan: slow_ports must be 0, or 2 to %d with slow_window_seconds more than window_seconds", analyzer.MaxVariantPorts)
@@ -284,8 +284,8 @@ func (c *Config) validate() error {
 	if n := d.ExtScan.SubnetPorts; n != 0 && (n < 2 || n > analyzer.MaxVariantPorts) {
 		fail("ext_scan: subnet_ports must be 0, or 2 to %d", analyzer.MaxVariantPorts)
 	}
-	if d.BruteForce.Attempts < 2 || d.BruteForce.DistinctHosts < 2 || d.BruteForce.Window <= 0 {
-		fail("brute_force: attempts and distinct_hosts must be 2 or more, window_seconds more than 0")
+	if b := d.BruteForce; min(b.Attempts, b.DistinctHosts) < 2 || max(b.Attempts, b.DistinctHosts) > analyzer.MaxValues || b.Window <= 0 {
+		fail("brute_force: attempts and distinct_hosts must be 2 to %d, window_seconds more than 0", analyzer.MaxValues)
 	}
 	if c.Policy.SummaryWindow <= 0 {
 		fail("policy: summary_window_seconds must be more than 0")

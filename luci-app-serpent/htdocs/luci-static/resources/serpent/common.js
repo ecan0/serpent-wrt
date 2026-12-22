@@ -77,29 +77,38 @@ function formatTime(ts) {
 	return `${m[1]} ${m[2]} UTC${m[3] === 'Z' ? '+00:00' : m[3]}`;
 }
 
+/*
+	kids returns the children of an element as an array. LuCI writes a bare
+	string child as HTML, and an array item as text. Feed servers and syslog
+	servers control parts of the error texts, so text must never become HTML.
+*/
+function kids(c) {
+	return Array.isArray(c) ? c : [ c ];
+}
+
 /* label prints a status with a text label. kind is ok, warn, fail, or "". */
 function label(kind, text) {
 	const attrs = { class: LABEL_CLASS[kind] ? 'label ' + LABEL_CLASS[kind] : 'label' };
 	if (kind === 'fail')
 		attrs.style = FAIL_STYLE;
-	return E('span', attrs, text);
+	return E('span', attrs, kids(text));
 }
 
 // The wrapper scrolls sideways. "width: 0; min-width: 100%" stops the table's
 // own width from widening the page in themes with flex layouts.
 function table(head, rows) {
 	return E('div', { style: 'overflow-x: auto; width: 0; min-width: 100%' }, E('table', { class: 'table' }, [
-		E('tr', { class: 'tr table-titles' }, head.map((h) => E('th', { class: 'th' }, h))),
+		E('tr', { class: 'tr table-titles' }, head.map((h) => E('th', { class: 'th' }, kids(h)))),
 		...rows
 	]));
 }
 
 function row(cells) {
-	return E('tr', { class: 'tr' }, cells.map((c) => E('td', { class: 'td' }, c)));
+	return E('tr', { class: 'tr' }, cells.map((c) => E('td', { class: 'td' }, kids(c))));
 }
 
 function errorBox(text) {
-	return E('div', { class: 'alert-message error', role: 'alert' }, text);
+	return E('div', { class: 'alert-message error', role: 'alert' }, kids(text));
 }
 
 function errorText(err) {

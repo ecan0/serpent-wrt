@@ -7,10 +7,10 @@ const LIMIT = 500;
 
 function portDetails(s) {
 	return [
-		E('div', {}, `${_('Ports')}: ${(s.ports || []).join(', ') || '-'}`),
-		E('div', {}, `${_('Destination addresses')}: ${s.targets || 0}`),
-		E('div', {}, `${_('Window')}: ${s.window_seconds || 0} ${_('seconds')}`),
-		E('div', {}, `${_('Interface')}: ${s.interface || '-'}`)
+		E('div', {}, [ `${_('Ports')}: ${(s.ports || []).join(', ') || '-'}` ]),
+		E('div', {}, [ `${_('Destination addresses')}: ${s.targets || 0}` ]),
+		E('div', {}, [ `${_('Window')}: ${s.window_seconds || 0} ${_('seconds')}` ]),
+		E('div', {}, [ `${_('Interface')}: ${s.interface || '-'}` ])
 	];
 }
 

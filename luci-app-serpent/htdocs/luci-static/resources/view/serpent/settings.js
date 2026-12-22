@@ -20,6 +20,11 @@ const FACILITIES = [
 	'authpriv', 'ftp', 'local0', 'local1', 'local2', 'local3', 'local4', 'local5', 'local6', 'local7'
 ];
 
+/* recheckSlowWindow checks the slow window again after a field that it depends on changed. */
+function recheckSlowWindow(ev, section_id) {
+	this.section.getUIElement(section_id, 'slow_window_seconds').triggerValidation();
+}
+
 return view.extend({
 	load: function () {
 		return uci.load('serpent');
@@ -71,23 +76,30 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'distinct_ports', _('Distinct ports'), _('Ports that one source must hit in the window. Minimum 2.'));
-		o.datatype = 'range(2,65535)';
+		o = s.option(form.Value, 'distinct_ports', _('Distinct ports'), _('Ports that one source must hit in the window. 2 to 256.'));
+		o.datatype = 'range(2,256)';
 		o.placeholder = '15';
 
 		o = s.option(form.Value, 'window_seconds', _('Window (seconds)'));
 		o.datatype = 'range(1,86400)';
 		o.placeholder = '60';
+		o.onchange = recheckSlowWindow;
 
 		o = s.option(form.Value, 'slow_ports', _('Slow scan ports'),
 			_('Ports that one source must hit in the slow window. 0 turns off the slow scan check. Maximum 64.'));
 		o.datatype = 'or(0,range(2,64))';
 		o.placeholder = '30';
+		o.onchange = recheckSlowWindow;
 
 		o = s.option(form.Value, 'slow_window_seconds', _('Slow window (seconds)'),
 			_('Must be longer than the window.'));
 		o.datatype = 'range(2,86400)';
 		o.placeholder = '600';
+		o.validate = function (section_id, value) {
+			const get = (name, def) => Number(this.section.formvalue(section_id, name) || def);
+			return get('slow_ports', 30) === 0 || Number(value || 600) > get('window_seconds', 60)
+				? true : _('Must be longer than the window.');
+		};
 
 		o = s.option(form.Value, 'subnet_ports', _('Subnet scan ports'),
 			_('Ports that two or more sources of one /24 (IPv4) or /48 (IPv6) network must hit on one address in the window. 0 turns off the subnet scan check. Maximum 64.'));
@@ -101,12 +113,12 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'attempts', _('Attempts'), _('Attempts from one source in the window. Minimum 2.'));
-		o.datatype = 'range(2,65535)';
+		o = s.option(form.Value, 'attempts', _('Attempts'), _('Attempts from one source in the window. 2 to 256.'));
+		o.datatype = 'range(2,256)';
 		o.placeholder = '20';
 
-		o = s.option(form.Value, 'distinct_hosts', _('Distinct hosts'), _('Hosts that one source must reach in the window. Minimum 2.'));
-		o.datatype = 'range(2,65535)';
+		o = s.option(form.Value, 'distinct_hosts', _('Distinct hosts'), _('Hosts that one source must reach in the window. 2 to 256.'));
+		o.datatype = 'range(2,256)';
 		o.placeholder = '5';
 
 		o = s.option(form.Value, 'window_seconds', _('Window (seconds)'));
@@ -155,6 +167,7 @@ return view.extend({
 		o = s.option(form.Value, 'address', _('Address'), _('Host and port of the syslog server.'));
 		o.datatype = 'hostport';
 		o.placeholder = 'siem.example.net:514';
+		o.rmempty = false;
 		o.depends('enabled', '1');
 
 		o = s.option(form.Value, 'ca_file', _('CA file'),
