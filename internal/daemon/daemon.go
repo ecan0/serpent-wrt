@@ -13,7 +13,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -139,21 +138,15 @@ func (d *Daemon) Close() {
 // Sensor returns the sensor, for reload.
 func (d *Daemon) Sensor() *sensor.Sensor { return d.sensor }
 
-// Apply replaces the configuration for device resolution and log level. The
-// other settings need a restart; Apply returns false when they changed.
+// Apply replaces the configuration for device resolution and log level. It
+// returns false when next has other changes, which need a new instance.
 func (d *Daemon) Apply(next config.Config) bool {
 	prev := d.cur.Load()
 	d.opt.Level.Set(next.LogLevel)
 	d.cur.Store(&next)
 	d.sensor.Reload()
-	same := prev.Enabled == next.Enabled && prev.StatusListen == next.StatusListen &&
-		prev.Sensor == next.Sensor && slices.EqualFunc(prev.Feeds.Sources, next.Feeds.Sources, feedEqual) &&
-		prev.Sinks == next.Sinks && prev.Detectors == next.Detectors &&
-		prev.Policy.SummaryWindow == next.Policy.SummaryWindow && slices.Equal(prev.Policy.Suppress, next.Policy.Suppress)
-	return same
+	return !prev.NeedsRestart(next)
 }
-
-func feedEqual(a, b feed.Source) bool { return a == b }
 
 // Run attaches and processes events until ctx ends.
 func (d *Daemon) Run(ctx context.Context) error {
