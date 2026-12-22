@@ -9,8 +9,8 @@ receives data from your router.
 ## What serpent reads
 
 serpent reads the packet headers of inbound traffic on the WAN devices. It reads
-the headers of outbound traffic on the LAN devices for feed matches. It does not
-read packet payloads. It does not record DNS names, URLs, or user names.
+the headers of outbound traffic on the LAN devices for feed matches.
+It reads only packet headers. It records no DNS names, URLs, or user names.
 
 ## What serpent stores
 

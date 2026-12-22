@@ -4,7 +4,7 @@ This guide shows how to install serpent on an OpenWrt router, check that it
 works, and remove it. Use SSH to run the commands on the router.
 
 Until `v1.0.0`, serpent releases are in the `testing` feed. The steps use that
-feed. serpent is a detect-only sensor. It does not block traffic.
+feed. serpent is a detect-only sensor. It reports matches and leaves traffic unchanged.
 
 ## Before you start
 
