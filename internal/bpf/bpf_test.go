@@ -414,3 +414,50 @@ func TestSyncFeedsChanges(t *testing.T) {
 		t.Fatalf("events %+v", evs)
 	}
 }
+
+// tcpOpts returns a TCP header with window win and the given options. The
+// options must be a multiple of 4 bytes.
+func tcpOpts(sport, dport uint16, flags byte, win uint16, opts ...byte) []byte {
+	h := tcp(sport, dport, flags)
+	h[12] = byte((20+len(opts))/4) << 4
+	binary.BigEndian.PutUint16(h[14:], win)
+	return append(h, opts...)
+}
+
+func TestTCPHeaderFieldsForToolHint(t *testing.T) {
+	o, rd := load(t, DefaultParams())
+	mss := []byte{2, 4, 0x05, 0xb4}
+	pkts := [][]byte{
+		tcpOpts(40000, 22, syn, 1024),                              // masscan shape
+		tcpOpts(40000, 23, syn, 1024, mss...),                      // nmap -sS shape
+		tcpOpts(40000, 24, syn, 64240, append(mss, 4, 2, 1, 1)...), // MSS, SACK permitted, NOP, NOP
+		tcpOpts(40000, 25, 0x01, 1024, mss...),                     // FIN probe: no option read
+	}
+	for _, p := range pkts {
+		run(t, o, cat(eth(0x0800), ipv4(6, "198.51.100.7", "192.0.2.1", 0), p))
+	}
+	// First fragment with 16 TCP bytes (nmap --mtu 16): flags, no window.
+	run(t, o, cat(eth(0x0800), ipv4(6, "198.51.100.8", "192.0.2.1", 0x2000), tcpOpts(40000, 26, syn, 1024, mss...)[:16]))
+
+	evs := drain(t, rd)
+	want := []struct {
+		kind       uint8
+		win        uint16
+		hlen, opt0 uint8
+	}{
+		{KindTCPSyn, 1024, 20, 0},
+		{KindTCPSyn, 1024, 24, 2},
+		{KindTCPSyn, 64240, 28, 2},
+		{KindTCPProbe, 1024, 24, 0},
+		{KindTCPSyn, 0, 0, 0},
+	}
+	if len(evs) != len(want) {
+		t.Fatalf("got %d events, want %d: %+v", len(evs), len(want), evs)
+	}
+	for i, w := range want {
+		ev := evs[i]
+		if ev.Kind != w.kind || ev.TcpWindow != w.win || ev.TcpHlen != w.hlen || ev.TcpOpt0 != w.opt0 {
+			t.Errorf("event %d: kind %d window %d hlen %d opt0 %d, want %+v", i, ev.Kind, ev.TcpWindow, ev.TcpHlen, ev.TcpOpt0, w)
+		}
+	}
+}

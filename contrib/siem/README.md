@@ -117,7 +117,15 @@ disconnected, the output health is not OK and shows the last error.
 | `serpent.variant` | keyword | `ext_scan` only: `slow` or `subnet`. The basic check leaves it out |
 | `serpent.source_prefix` | keyword | subnet scan only: the source network, for example `198.51.100.0/24`. `source.ip` is one member |
 | `serpent.sources` | long | subnet scan only: number of distinct source addresses |
+| `serpent.tool_hint` | keyword | `ext_scan` only: `nmap` or `masscan` when the SYNs look like that tool. A guess, see below |
 | `message` | text | a short text for people |
+
+`serpent.tool_hint` comes from three TCP header fields of the SYNs: the
+window, the header length, and the first option. nmap `-sS` sends window
+1024 with one MSS option. masscan sends window 1024 with no options. No
+common Linux, Windows, or macOS stack sends these SYNs. A user can change
+the fields, and a scan with `connect()` (`nmap -sT`) uses the SYN of the
+host, so it gets no hint. Use the hint as context, not as proof.
 
 A field is not in the JSON when it has no value.
 

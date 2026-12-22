@@ -132,6 +132,10 @@ type Detection struct {
 	SourcePrefix netip.Prefix
 	// Sources is the number of distinct sources of a subnet scan.
 	Sources int
+	// ToolHint names the scan tool that the SYNs of an ext_scan key look
+	// like ("nmap" or "masscan"). It is empty when no SYN matched or the
+	// SYNs matched different tools.
+	ToolHint string
 }
 
 // Analyzer runs the enabled detectors.
@@ -242,17 +246,17 @@ func udpReply(sport, dport uint16) bool {
 func (a *Analyzer) extScan(o sensor.Observation) (Detection, bool) {
 	k := scanKey{o.Source, o.Destination}
 	e := a.scan.add(k, o.DestinationPort, o.Time)
+	e.noteHint(toolHint(o))
 	if e.fired {
 		obs, ok := e.due(o.Time, a.cfg.Refresh)
 		if !ok {
 			return Detection{}, false
 		}
-		ports := e.keys()
-		slices.Sort(ports)
 		return Detection{
 			Rule: RuleExtScan, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
 			Transport: o.Transport, Source: o.Source, Destination: o.Destination,
-			Ports: ports, Count: obs, FeedMask: o.FeedMask, Continuing: true,
+			Ports: sortedKeys(e), Count: obs, FeedMask: o.FeedMask, Continuing: true,
+			ToolHint: e.toolHint(),
 		}, true
 	}
 	n := e.count()
@@ -260,12 +264,10 @@ func (a *Analyzer) extScan(o sensor.Observation) (Detection, bool) {
 		return Detection{}, false
 	}
 	e.fire(o.Time)
-	ports := e.keys()
-	slices.Sort(ports)
 	return Detection{
 		Rule: RuleExtScan, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
 		Transport: o.Transport, Source: o.Source, Destination: o.Destination,
-		Ports: ports, Count: n, FeedMask: o.FeedMask,
+		Ports: sortedKeys(e), Count: n, FeedMask: o.FeedMask, ToolHint: e.toolHint(),
 	}, true
 }
 
@@ -281,6 +283,7 @@ func (a *Analyzer) basicFired(src, dst netip.Addr) bool {
 func (a *Analyzer) slowScan(o sensor.Observation) (Detection, bool) {
 	k := scanKey{o.Source, o.Destination}
 	e := a.slow.add(k, o.DestinationPort, o.Time)
+	e.noteHint(toolHint(o))
 	if a.basicFired(o.Source, o.Destination) {
 		// The basic check reports this pair. Start the slow refresh again
 		// from now, so that it does not repeat the basic detections.
@@ -290,7 +293,7 @@ func (a *Analyzer) slowScan(o sensor.Observation) (Detection, bool) {
 	d := Detection{
 		Rule: RuleExtScan, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
 		Transport: o.Transport, Source: o.Source, Destination: o.Destination,
-		FeedMask: o.FeedMask, Variant: VariantSlow,
+		FeedMask: o.FeedMask, Variant: VariantSlow, ToolHint: e.toolHint(),
 	}
 	if e.fired {
 		obs, ok := e.due(o.Time, a.cfg.Refresh)
@@ -324,10 +327,11 @@ func (a *Analyzer) subnetScan(o sensor.Observation) (Detection, bool) {
 		return Detection{}, false
 	}
 	e := a.subnet.add(subnetKey{pfx, o.Destination}, srcPort{o.Source, o.DestinationPort}, o.Time)
+	e.noteHint(toolHint(o))
 	d := Detection{
 		Rule: RuleExtScan, Time: o.Time, Interface: o.Interface, Direction: o.Direction,
 		Transport: o.Transport, Source: o.Source, Destination: o.Destination,
-		FeedMask: o.FeedMask, Variant: VariantSubnet, SourcePrefix: pfx,
+		FeedMask: o.FeedMask, Variant: VariantSubnet, SourcePrefix: pfx, ToolHint: e.toolHint(),
 	}
 	if e.fired {
 		obs, ok := e.due(o.Time, a.cfg.Refresh)
@@ -498,6 +502,29 @@ type entry[V comparable] struct {
 	fired    bool      // the detection fired; it fires again after the key expires
 	lastEmit time.Time // time of the last detection for this key
 	obs      int       // observations since lastEmit
+	hint     string    // tool hint of the first SYN that matched a tool
+	mixed    bool      // SYNs of this key matched different tools
+}
+
+// noteHint records the tool hint of one observation. An empty hint (no
+// match, or not a SYN) changes nothing.
+func (e *entry[V]) noteHint(h string) {
+	switch {
+	case h == "" || h == e.hint:
+	case e.hint == "":
+		e.hint = h
+	default:
+		e.mixed = true
+	}
+}
+
+// toolHint returns the tool hint of the key, or "" when its SYNs matched
+// different tools.
+func (e *entry[V]) toolHint() string {
+	if e.mixed {
+		return ""
+	}
+	return e.hint
 }
 
 func newTracker[K comparable, V comparable](window time.Duration, maxKeys, maxVals int) *tracker[K, V] {

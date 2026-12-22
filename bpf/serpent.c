@@ -377,17 +377,28 @@ int serpent_ingress(struct __sk_buff *skb)
 
 	/* Ports and TCP flags. ICMP and other protocols keep port 0. */
 	if (l4 == IPPROTO_TCP) {
-		__u8 hdr[14];
+		__u8 hdr[20];
 
-		/* Ports are bytes 0-3, flags are byte 13. */
-		if (bpf_skb_load_bytes(skb, off, hdr, sizeof(hdr))) {
-			/* Tiny first fragment (RFC 1858): ports only. The flags stay 0. */
-			if ((flags & IFACE_LAN) || !more_frags || bpf_skb_load_bytes(skb, off, hdr, 4)) {
-				parse_fail(skb, CTR_PARSE_TCP);
-				return TCX_NEXT;
-			}
-		} else {
+		/*
+		 * Ports are bytes 0-3, the data offset is byte 12, flags are
+		 * byte 13, and the window is bytes 14-15. The window, the header
+		 * length, and the first option kind of a SYN let user space guess
+		 * the scan tool.
+		 */
+		if (!bpf_skb_load_bytes(skb, off, hdr, sizeof(hdr))) {
 			ev.tcp_flags = hdr[13];
+			ev.tcp_hlen = (hdr[12] >> 4) * 4;
+			ev.tcp_window = (hdr[14] << 8) | hdr[15];
+			/* A failed read leaves 0, the same as no option. */
+			if (ev.tcp_hlen > 20 && (hdr[13] & TCP_FLAG_SYN))
+				bpf_skb_load_bytes(skb, off + 20, &ev.tcp_opt0, 1);
+		} else if (!bpf_skb_load_bytes(skb, off, hdr, 14)) {
+			/* A first fragment with 14 to 19 TCP bytes: flags, no window. */
+			ev.tcp_flags = hdr[13];
+		} else if ((flags & IFACE_LAN) || !more_frags || bpf_skb_load_bytes(skb, off, hdr, 4)) {
+			/* Tiny first fragment (RFC 1858): ports only. The flags stay 0. */
+			parse_fail(skb, CTR_PARSE_TCP);
+			return TCX_NEXT;
 		}
 		ev.sport = (hdr[0] << 8) | hdr[1];
 		ev.dport = (hdr[2] << 8) | hdr[3];

@@ -23,14 +23,16 @@ import (
 
 func TestDecode(t *testing.T) {
 	wall := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
-	ev := bpf.Event{TsNs: uint64(90 * time.Second), Kind: bpf.KindTCPSyn, Family: 6, Sport: 40000, Dport: 22}
+	ev := bpf.Event{TsNs: uint64(90 * time.Second), Kind: bpf.KindTCPSyn, Family: 6, Sport: 40000, Dport: 22,
+		TcpWindow: 1024, TcpHlen: 24, TcpOpt0: 2}
 	ev.Saddr = netip.MustParseAddr("2001:db8::7").As16()
 	ev.Daddr = netip.MustParseAddr("2001:db8::1").As16()
 
 	o := Decode(ev, 100*time.Second, wall)
 	if !o.Time.Equal(wall.Add(-10*time.Second)) || o.Kind != "tcp_syn" ||
 		o.Source.String() != "2001:db8::7" || o.Destination.String() != "2001:db8::1" ||
-		o.SourcePort != 40000 || o.DestinationPort != 22 {
+		o.SourcePort != 40000 || o.DestinationPort != 22 ||
+		o.TCPWindow != 1024 || o.TCPHeaderLen != 24 || o.TCPOpt0 != 2 {
 		t.Fatalf("got %+v", o)
 	}
 

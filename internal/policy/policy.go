@@ -235,9 +235,10 @@ func (p *Policy) alert(d analyzer.Detection) event.Event {
 	return e
 }
 
-// variantInfo sets the ext_scan variant fields of s.
+// variantInfo sets the ext_scan variant and tool hint fields of s.
 func variantInfo(s *event.SerpentInfo, d analyzer.Detection, sources int) {
 	s.Variant = d.Variant
+	s.ToolHint = d.ToolHint
 	if d.SourcePrefix.IsValid() {
 		s.SourcePrefix = d.SourcePrefix.String()
 		s.Sources = sources
@@ -337,14 +338,20 @@ func techniques(d analyzer.Detection) []string {
 func message(d analyzer.Detection, feeds []string) string {
 	switch d.Rule {
 	case analyzer.RuleExtScan:
+		var m string
 		switch d.Variant {
 		case analyzer.VariantSlow:
-			return fmt.Sprintf("slow scan: %s probed %d ports on %s", d.Source, d.Count, d.Destination)
+			m = fmt.Sprintf("slow scan: %s probed %d ports on %s", d.Source, d.Count, d.Destination)
 		case analyzer.VariantSubnet:
-			return fmt.Sprintf("subnet scan: %d sources in %s probed %d ports on %s",
+			m = fmt.Sprintf("subnet scan: %d sources in %s probed %d ports on %s",
 				d.Sources, d.SourcePrefix, d.Count, d.Destination)
+		default:
+			m = fmt.Sprintf("%s probed %d ports on %s", d.Source, d.Count, d.Destination)
 		}
-		return fmt.Sprintf("%s probed %d ports on %s", d.Source, d.Count, d.Destination)
+		if d.ToolHint != "" {
+			m += " (looks like " + d.ToolHint + ")"
+		}
+		return m
 	case analyzer.RuleBruteForce:
 		if d.Targets > 1 {
 			return fmt.Sprintf("%s tried port %d on %d hosts", d.Source, d.DestinationPort, d.Targets)

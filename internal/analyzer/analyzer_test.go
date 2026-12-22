@@ -510,3 +510,69 @@ func BenchmarkObserveNewSources(b *testing.B) {
 		a.Observe(obs[i%len(obs)])
 	}
 }
+
+func shaped(o sensor.Observation, win uint16, hlen, opt0 uint8) sensor.Observation {
+	o.TCPWindow, o.TCPHeaderLen, o.TCPOpt0 = win, hlen, opt0
+	return o
+}
+
+func TestToolHint(t *testing.T) {
+	base := syn("198.51.100.7", "192.0.2.1", 40000, 22, 0)
+	cases := []struct {
+		name string
+		o    sensor.Observation
+		want string
+	}{
+		{"nmap -sS", shaped(base, 1024, 24, 2), "nmap"},
+		{"masscan", shaped(base, 1024, 20, 0), "masscan"},
+		{"Linux connect()", shaped(base, 64240, 40, 2), ""},
+		{"Windows", shaped(base, 64240, 32, 2), ""},
+		{"masscan master", shaped(base, 1025, 24, 2), ""},
+		{"zmap 4 windows preset", shaped(base, 65535, 32, 2), ""},
+		{"no header read", base, ""},
+		{"FIN probe with nmap fields", shaped(probe("198.51.100.7", "192.0.2.1", 40000, 22, 0), 1024, 20, 0), ""},
+	}
+	for _, c := range cases {
+		if got := toolHint(c.o); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestScanDetectionCarriesToolHint(t *testing.T) {
+	scan := func(shape func(p uint16) (uint16, uint8, uint8)) Detection {
+		a := New(DefaultConfig())
+		for p := range uint16(20) {
+			w, h, o := shape(p)
+			for _, d := range a.Observe(shaped(syn("198.51.100.7", "192.0.2.1", 40000, 1000+p, 0), w, h, o)) {
+				if d.Variant == "" {
+					return d
+				}
+			}
+		}
+		t.Fatal("no detection")
+		return Detection{}
+	}
+	if d := scan(func(uint16) (uint16, uint8, uint8) { return 1024, 20, 0 }); d.ToolHint != "masscan" {
+		t.Fatalf("masscan scan: hint %q", d.ToolHint)
+	}
+	mixed := func(p uint16) (uint16, uint8, uint8) {
+		if p%2 == 0 {
+			return 1024, 20, 0
+		}
+		return 1024, 24, 2
+	}
+	if d := scan(mixed); d.ToolHint != "" {
+		t.Fatalf("mixed scan: hint %q", d.ToolHint)
+	}
+	// SYNs without a match do not clear a hint.
+	partial := func(p uint16) (uint16, uint8, uint8) {
+		if p == 0 {
+			return 1024, 24, 2
+		}
+		return 0, 0, 0
+	}
+	if d := scan(partial); d.ToolHint != "nmap" {
+		t.Fatalf("partial scan: hint %q", d.ToolHint)
+	}
+}

@@ -77,7 +77,11 @@ struct event {
 	__u8 daddr[16];
 	__u32 feed_mask;     /* bit n set: the feed address is in feed n */
 	__u8 direction;      /* enum direction */
-	__u8 pad[3];
+	__u8 tcp_hlen;       /* TCP header length in bytes, 0 when not read */
+	__u8 tcp_opt0;       /* first TCP option kind of a SYN, 0 when none */
+	__u8 pad;
+	__u16 tcp_window;    /* TCP window, host order */
+	__u8 pad2[2];
 };
 
 struct lpm_v4_key {

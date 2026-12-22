@@ -273,3 +273,19 @@ func TestSlowScanSharesTheSourceWindow(t *testing.T) {
 		t.Fatalf("basic scan in the slow window gave %d events", len(evs))
 	}
 }
+
+func TestToolHintInAlert(t *testing.T) {
+	p := newPolicy(DefaultConfig())
+	d := scan("198.51.100.7", 0, 22, 23, 80)
+	d.ToolHint = "masscan"
+	evs := p.Handle(d)
+	if len(evs) != 1 || evs[0].Serpent.ToolHint != "masscan" ||
+		evs[0].Message != "198.51.100.7 probed 3 ports on 192.0.2.1 (looks like masscan)" {
+		t.Fatalf("events %+v", evs)
+	}
+	p.Handle(scan("198.51.100.7", time.Minute, 81))
+	sums := p.Flush(t0.Add(10 * time.Minute))
+	if len(sums) != 1 || sums[0].Serpent.ToolHint != "masscan" {
+		t.Fatalf("summaries %+v", sums)
+	}
+}
