@@ -134,7 +134,7 @@ msgstr ""
 msgid "Time"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/detections.js:66 htdocs/luci-static/resources/view/serpent/status.js:193
+#: htdocs/luci-static/resources/view/serpent/detections.js:66 htdocs/luci-static/resources/view/serpent/status.js:195
 msgid "Rule"
 msgstr ""
 
@@ -718,160 +718,165 @@ msgstr ""
 msgid "%d ports probed"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:176
+#: htdocs/luci-static/resources/view/serpent/status.js:175
+#, javascript-format
+msgid "%s, looks like %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/serpent/status.js:178
 #, javascript-format
 msgid "port %d tried on %d hosts"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:176
+#: htdocs/luci-static/resources/view/serpent/status.js:178
 #, javascript-format
 msgid "%d attempts on port %d"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:177
+#: htdocs/luci-static/resources/view/serpent/status.js:179
 #, javascript-format
 msgid "On the list %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:191
+#: htdocs/luci-static/resources/view/serpent/status.js:193
 msgid "Recent detections"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:193
+#: htdocs/luci-static/resources/view/serpent/status.js:195
 msgid "When"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:193
+#: htdocs/luci-static/resources/view/serpent/status.js:195
 msgid "Source and destination"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:193
+#: htdocs/luci-static/resources/view/serpent/status.js:195
 msgid "What happened"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:194
+#: htdocs/luci-static/resources/view/serpent/status.js:196
 msgid "Nothing detected yet. Run the selftest in Diagnostics to prove that detection works."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:195
+#: htdocs/luci-static/resources/view/serpent/status.js:197
 msgid "All detections"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:199
+#: htdocs/luci-static/resources/view/serpent/status.js:201
 msgid "Traffic, last 5 minutes"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:200
+#: htdocs/luci-static/resources/view/serpent/status.js:202
 msgid "The graphs fill while this page is open."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:201
+#: htdocs/luci-static/resources/view/serpent/status.js:203
 msgid "packets/s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:201
+#: htdocs/luci-static/resources/view/serpent/status.js:203
 msgid "events/s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:208
+#: htdocs/luci-static/resources/view/serpent/status.js:210
 msgid "Devices and feeds"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:210
+#: htdocs/luci-static/resources/view/serpent/status.js:212
 msgid "WAN, attached"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:210
+#: htdocs/luci-static/resources/view/serpent/status.js:212
 msgid "LAN, attached"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:210
+#: htdocs/luci-static/resources/view/serpent/status.js:212
 msgid "not attached"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:212
+#: htdocs/luci-static/resources/view/serpent/status.js:214
 msgid "waits for the clock"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:212
+#: htdocs/luci-static/resources/view/serpent/status.js:214
 #, javascript-format
 msgid "%d entries, from cache"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:213
+#: htdocs/luci-static/resources/view/serpent/status.js:215
 #, javascript-format
 msgid "%d entries, %s"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:214
+#: htdocs/luci-static/resources/view/serpent/status.js:216
 msgid "failed"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:214
+#: htdocs/luci-static/resources/view/serpent/status.js:216
 msgid "loading"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:215
+#: htdocs/luci-static/resources/view/serpent/status.js:217
 msgid "No feed is on"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:215
+#: htdocs/luci-static/resources/view/serpent/status.js:217
 msgid "Choose feeds"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:226
+#: htdocs/luci-static/resources/view/serpent/status.js:228
 msgid "Kernel counters since start"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:226
+#: htdocs/luci-static/resources/view/serpent/status.js:228
 msgid "Parse errors by check"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:227
+#: htdocs/luci-static/resources/view/serpent/status.js:229
 msgid "Pipeline"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:228
+#: htdocs/luci-static/resources/view/serpent/status.js:230
 msgid "Process"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:228
+#: htdocs/luci-static/resources/view/serpent/status.js:230
 msgid "Memory (RSS)"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:228
+#: htdocs/luci-static/resources/view/serpent/status.js:230
 msgid "Go heap"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:228
+#: htdocs/luci-static/resources/view/serpent/status.js:230
 msgid "Goroutines"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:234
+#: htdocs/luci-static/resources/view/serpent/status.js:236
 msgid "Run selftest"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:237
+#: htdocs/luci-static/resources/view/serpent/status.js:239
 msgid "Running selftest."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:240
+#: htdocs/luci-static/resources/view/serpent/status.js:242
 msgid "The selftest did not run: "
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:243
+#: htdocs/luci-static/resources/view/serpent/status.js:245
 msgid "Selftest"
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:244
+#: htdocs/luci-static/resources/view/serpent/status.js:246
 msgid "Runs crafted packets through the kernel program. No device is attached and no traffic is sent."
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:341
+#: htdocs/luci-static/resources/view/serpent/status.js:343
 msgid "Cannot read the sensor status: "
 msgstr ""
 
-#: htdocs/luci-static/resources/view/serpent/status.js:372
+#: htdocs/luci-static/resources/view/serpent/status.js:374
 msgid "Diagnostics"
 msgstr ""
 

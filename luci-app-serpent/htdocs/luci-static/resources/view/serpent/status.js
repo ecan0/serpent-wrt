@@ -170,8 +170,10 @@ function what(ev, lane) {
 	const port = ev.destination && ev.destination.port;
 	if (s.count)
 		return _('Still active. More detections: %d').format(s.count);
-	if (lane === 'ext_scan')
-		return s.source_prefix ? _('%d ports probed by %d sources').format(s.observations, s.sources) : _('%d ports probed').format(s.observations);
+	if (lane === 'ext_scan') {
+		const text = s.source_prefix ? _('%d ports probed by %d sources').format(s.observations, s.sources) : _('%d ports probed').format(s.observations);
+		return s.tool_hint ? _('%s, looks like %s').format(text, s.tool_hint) : text;
+	}
 	if (lane === 'brute_force')
 		return s.targets > 1 ? _('port %d tried on %d hosts').format(port, s.targets) : _('%d attempts on port %d').format(s.observations, port);
 	return ev.threat && ev.threat.indicator ? _('On the list %s').format(ev.threat.indicator.provider) : (ev.message || '-');
