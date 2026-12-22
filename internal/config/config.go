@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -104,6 +105,16 @@ func Default() Config {
 	}
 	c.Detectors.Refresh = c.Policy.SummaryWindow / 2
 	return c
+}
+
+// NeedsRestart reports whether next changes a setting that a running daemon
+// cannot apply in place. Only the settings listed here change in place, so a
+// new field needs a restart until someone adds it.
+func (c Config) NeedsRestart(next Config) bool {
+	c.LogLevel = next.LogLevel
+	c.WANZone, c.Devices = next.WANZone, next.Devices
+	c.LANZone, c.LANDevices = next.LANZone, next.LANDevices
+	return !reflect.DeepEqual(c, next)
 }
 
 // Load reads path. A missing section or option keeps its default.
