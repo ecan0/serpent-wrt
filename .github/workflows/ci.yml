@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Finds new vulnerabilities and changes in the OpenWrt package lists.
+  schedule:
+    - cron: '17 6 * * 1'
+  # release.yml runs all of these jobs on the tag.
+  workflow_call:
 
 permissions:
   contents: read
@@ -16,6 +21,9 @@ concurrency:
 env:
   GO_VERSION: '1.26.x'
   GOLANGCI_LINT_VERSION: v2.14.0
+  ACTIONLINT_VERSION: v1.7.12
+  ZIZMOR_VERSION: 1.33.1
+  GOVULNCHECK_VERSION: v1.11.0
 
 jobs:
   lint:
@@ -31,6 +39,8 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
       - name: go vet
         run: go vet ./...
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
@@ -40,9 +50,13 @@ jobs:
         run: shellcheck -s sh openwrt/files/etc/init.d/serpent
       - name: LuCI translation template is current
         run: make pot-check
+      - name: Workflow syntax (actionlint)
+        run: go run "github.com/rhysd/actionlint/cmd/actionlint@$ACTIONLINT_VERSION"
+      - name: Workflow security (zizmor)
+        run: pipx run "zizmor==$ZIZMOR_VERSION" --min-severity medium .github
 
-  test:
-    name: T0 unit tests
+  vuln:
+    name: Known vulnerabilities
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -52,7 +66,26 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
-      - run: go test -race -tags nethttpomithttp2 ./...
+          check-latest: true
+      - run: go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -tags nethttpomithttp2 ./...
+
+  test:
+    name: T0 unit tests (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Most routers with a package are aarch64.
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: go test -race -shuffle=on -tags nethttpomithttp2 ./...
 
   bpf:
     name: T1 eBPF tests
@@ -113,13 +146,14 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
       - name: Install clang and libbpf headers
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends clang llvm libbpf-dev
-      - name: go generate
+      - name: Committed object and bindings match the source (pinned clang, podman)
+        run: make bpf-check
+      - name: go generate with the clang of the runner
         env:
           BPF2GO_CFLAGS: -I/usr/include/x86_64-linux-gnu
         run: go generate ./internal/bpf
-      - name: Go bindings match the committed file
-        # The object differs between clang versions, so only the Go file is compared.
-        run: git diff --exit-code -- internal/bpf/serpent_bpfel.go
+      - name: T1 tests on the new object (root)
+        run: go test -exec sudo -count=1 ./internal/bpf ./internal/sensor ./internal/selftest
 
   build:
     name: Build, size budget, and tier 2 cross-build
@@ -151,15 +185,16 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
       - name: Shellcheck the packaging scripts
-        run: shellcheck -s sh scripts/mkpkg.sh scripts/mkrepo.sh scripts/fetch-pages.sh openwrt/install/serpent/*
+        run: shellcheck -s sh scripts/mkpkg.sh scripts/mkrepo.sh scripts/fetch-pages.sh scripts/check-feed.sh scripts/check-bpf.sh openwrt/install/serpent/*
       - name: apk package for x86_64 (podman, apk-tools 3, unsigned)
         run: make package PKG_ARCHES=x86_64
       - name: Package metadata, install scripts, and contents
         run: |
           set -eu
           pkg=$(basename "$(ls out/packages/x86_64/serpent-*.apk)")
+          sdk=$(make -s sdk-image)
           podman run --rm --user 0:0 --security-opt label=disable -e PKG="$pkg" \
-            -v "$PWD/out/packages:/out:ro" ghcr.io/openwrt/sdk:x86-64-25.12.6 sh -c '
+            -v "$PWD/out/packages:/out:ro" "$sdk" sh -c '
               set -e
               apk=/builder/staging_dir/host/bin/apk
               f="/out/x86_64/$PKG"
@@ -175,7 +210,7 @@ jobs:
   gate:
     name: CI Gate
     if: always()
-    needs: [lint, test, bpf, rpcd, t2, generate, build, package]
+    needs: [lint, vuln, test, bpf, rpcd, t2, generate, build, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

@@ -21,9 +21,12 @@ APK_VERSION ?= $(shell if t=$$(git describe --tags --exact-match --match 'v[0-9]
 # OpenWrt SDK release. The SDK image ships apk-tools 3 (`make package`) and
 # the SDK build system (`make package-sdk`).
 OPENWRT_RELEASE ?= 25.12.6
-SDK_IMAGE       ?= ghcr.io/openwrt/sdk:x86-64-$(OPENWRT_RELEASE)
+# The digest selects the image. Change it together with OPENWRT_RELEASE.
+SDK_IMAGE       ?= ghcr.io/openwrt/sdk:x86-64-$(OPENWRT_RELEASE)@sha256:a17d6436f7add9207513b6edd0370f5a1aeeceeedf3c9080de8909112892f261
 # Plain OpenWrt rootfs image. `make test-rpcd` installs ucode and its modules in it.
-OPENWRT_ROOTFS  ?= docker.io/openwrt/rootfs:x86-64-$(OPENWRT_RELEASE)
+OPENWRT_ROOTFS  ?= docker.io/openwrt/rootfs:x86-64-$(OPENWRT_RELEASE)@sha256:14401c04218c2e0da0448f099710ada2460636a92395f353351cc616cf3f67af
+# Alpine 3.22 has clang 20, the version that builds the committed eBPF object.
+BPF_IMAGE       ?= docker.io/library/golang:1.26-alpine3.22@sha256:727cfc3c40be55cd1bc9a4a059406b28a059857e3be752aa9d09531e12c20c56
 PODMAN          ?= podman
 APK_BIN         := /builder/staging_dir/host/bin/apk
 # apk architectures of the release packages. Each one needs its binary:
@@ -37,13 +40,21 @@ PKG_DIR         := $(abspath $(OUT))/pkg
 CHANNEL         ?= testing
 PAGES_DIR       ?= $(abspath $(OUT))/pages
 
-.PHONY: all generate build size test test-bpf test-rpcd test-t2 pot pot-check lint cross package package-sdk apk-packages repo clean
+.PHONY: all generate bpf-check sdk-image build size test test-bpf test-rpcd test-t2 pot pot-check lint cross package package-sdk apk-packages repo clean
 
 all: lint test build
 
 ## generate: rebuild internal/bpf from bpf/*.c (needs clang and llvm-strip)
 generate:
 	$(GO) generate ./internal/bpf
+
+## bpf-check: fail when the committed eBPF object or bindings do not match bpf/*.c (needs podman)
+bpf-check:
+	$(PODMAN) run --rm --security-opt label=disable -v $(CURDIR):/src:ro $(BPF_IMAGE) sh /src/scripts/check-bpf.sh /src
+
+## sdk-image: print the OpenWrt SDK image reference
+sdk-image:
+	@echo '$(SDK_IMAGE)'
 
 ## build: static binaries for the package architectures
 build: $(OUT)/serpent-amd64 $(OUT)/serpent-arm64
@@ -122,7 +133,7 @@ package-sdk: build
 
 ## test: T0 unit tests (tests that need root skip)
 test:
-	$(GO) test -race -tags '$(GOTAGS)' ./...
+	$(GO) test -race -shuffle=on -tags '$(GOTAGS)' ./...
 
 ## test-bpf: T1 eBPF program tests and attach tests (runs the tests as root)
 test-bpf:

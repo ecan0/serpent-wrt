@@ -14,12 +14,20 @@ A tag `v*` starts `.github/workflows/release.yml`:
 
 | Job | What it does |
 |-----|--------------|
-| `checks` | T0 tests, size budget, tier 2 cross-build |
+| `checks` | Every job of `ci.yml`, on the tag |
 | `build` | `make build`. Uploads the static binaries |
 | `package` | `make apk-packages`. Runs `scripts/mkpkg.sh` in the OpenWrt SDK image (podman). Produces unsigned apk files |
-| `sign` | Environment `serpent-release`. Keeps the packages that the feed already publishes. Runs `make repo`. Signs the packages and the indexes. Removes the key file |
-| `publish` | Environment `serpent-release`. Creates or updates the GitHub release with the binaries, the signed apk files, and `SHA256SUMS` |
-| `deploy` | Environment `github-pages`. Deploys the feed tree to GitHub Pages |
+| `sign` | Environment `serpent-release`. Keeps the packages that the feed already publishes. Runs `make repo`. Signs the packages and the indexes. Removes the key file. Runs `scripts/check-feed.sh` on the new tree |
+| `publish` | Environment `serpent-release`. Attests the build of the files. Creates or updates the GitHub release with the binaries, the signed apk files, and `SHA256SUMS` |
+| `deploy` | Environment `github-pages`. Deploys the feed tree to GitHub Pages. Runs `scripts/check-feed.sh` on the live feed |
+
+Push one tag at a time, and wait until its release is done. Releases run one
+after the other. `check-feed.sh` fails when the feed does not have a package
+of a GitHub release. If it fails in `sign`, the live feed did not change. Wait
+10 minutes for the Pages cache, then run the failed jobs again.
+
+To check where a release file was built, run
+`gh attestation verify <file> --repo ecan0/serpent-wrt`.
 
 The `sign` job writes the signing key to a file with mode 0600 in
 `$RUNNER_TEMP`. A final step removes the file, even when signing fails.
@@ -155,6 +163,7 @@ Delete the temporary keys after the test.
 |--------|---------|---------|
 | `scripts/mkpkg.sh` | OpenWrt SDK image (apk-tools 3) | builds the unsigned packages |
 | `scripts/fetch-pages.sh` | runner | keeps the packages that the live feed publishes |
+| `scripts/check-feed.sh` | runner | fails when a released package is not in the feed |
 | `scripts/mkrepo.sh` | OpenWrt SDK image (apk-tools 3, openssl) | checks the key, signs the packages, builds the signed indexes |
 
 `make repo` runs `mkrepo.sh` in the SDK image. It needs
@@ -167,5 +176,7 @@ Delete the temporary keys after the test.
 - `ci.yml` job `package` lints the packaging scripts. It builds the x86_64
   package and prints its metadata, install scripts, file modes, and conffile.
   It does not sign.
+- `ci.yml` job `generate` runs `make bpf-check`. It fails when the committed
+  eBPF object does not match `bpf/*.c`.
 - `release.yml` runs on tags `v*` as described above. It writes `SHA256SUMS`
   after signing.
