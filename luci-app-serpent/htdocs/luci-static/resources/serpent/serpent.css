@@ -51,6 +51,9 @@
 .srp-events td:first-child, .srp-events .srp-rule { white-space: nowrap; }
 .srp-rule .srp-dot { margin-right: 8px; }
 
+.srp-notify { display: flex; align-items: center; gap: 8px; }
+.srp-notify input, .srp-notify label { margin: 0; width: auto; }
+
 .srp-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
 .srp-rate { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 16px; align-items: end; }
 .srp-rate + .srp-rate { margin-top: 14px; }

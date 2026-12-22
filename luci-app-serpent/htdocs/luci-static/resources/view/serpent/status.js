@@ -4,8 +4,11 @@
 'require dom';
 'require serpent.common as common';
 'require serpent.live as live';
+'require serpent.notify as notify';
 
 const POLL_SECONDS = 2;
+// Poll interval in a hidden tab, when notifications are on.
+const HIDDEN_POLL_MS = 10000;
 const LOG_LINES = 500;
 const RECENT = 8;
 const DAY_MS = 86400000;
@@ -243,6 +246,17 @@ function selftestSection() {
 }
 
 /*
+	newAlerts returns the alerts of reply that the page did not see before,
+	newest first. Summaries are left out: they repeat an earlier alert. A reset
+	reply holds old lines too, so there the time decides. seen is the time of the
+	newest alert on the page.
+*/
+function newAlerts(reply, seen) {
+	return common.alerts(reply.events).filter((ev) => !(ev.serpent && ev.serpent.count) &&
+		(!reply.reset || Date.parse(ev['@timestamp']) > seen));
+}
+
+/*
 	update redraws node only when key changed. When the focus is on a link in
 	node, the same link gets the focus again after the redraw.
 */
@@ -270,12 +284,16 @@ return view.extend({
 
 	render: function (data) {
 		const ring = [], hist = [], slot = {};
-		let base = null, events = [], cursor = '', busy = false;
+		let base = null, events = [], cursor = '', busy = false, loaded = false, hiddenTimer = null;
+		const notifications = notify.control();
 		[ 'error', 'health', 'edge', 'recent', 'traffic', 'inputs', 'diag' ].forEach((n) => { slot[n] = E('div', { class: 'srp-slot' }); });
 		const split = el('div', { class: 'srp-split' }, slot.traffic, slot.inputs);
 
 		const apply = (st, reply) => {
 			const now = performance.now(), wall = Date.now(), m = Math.floor(wall / 60000), c = st.counters || {};
+			if (loaded)
+				notify.alerts(newAlerts(reply, Math.max(0, ...common.alerts(events).map((ev) => Date.parse(ev['@timestamp'])))));
+			loaded = true;
 			events = reply.reset || !cursor ? (reply.events || []) : events.concat(reply.events || []).slice(-LOG_LINES);
 			cursor = reply.cursor || '';
 
@@ -332,19 +350,24 @@ return view.extend({
 		apply(data[0], data[1]);
 		poll.add(refresh, POLL_SECONDS);
 
-		// The LuCI poll loop runs in a hidden tab too. Stop it there. The first
-		// poll after the pause shows a gap in the graphs.
+		// The LuCI poll loop runs in a hidden tab too. Stop it there. With
+		// notifications on, a slower timer keeps reading. The first poll after a
+		// pause shows a gap in the graphs.
 		document.addEventListener('visibilitychange', () => {
+			clearInterval(hiddenTimer);
 			if (document.hidden) {
 				poll.remove(refresh);
+				if (notify.enabled())
+					hiddenTimer = setInterval(refresh, HIDDEN_POLL_MS);
 			}
 			else {
+				notifications.draw();
 				refresh();
 				poll.add(refresh, POLL_SECONDS);
 			}
 		});
 
-		return el('div', { class: 'srp' }, slot.error, slot.health, slot.edge, slot.recent,
+		return el('div', { class: 'srp' }, slot.error, slot.health, slot.edge, slot.recent, notifications.node,
 			split,
 			el('details', { class: 'srp-card srp-diag' }, el('summary', {}, _('Diagnostics')), slot.diag, selftestSection()));
 	}
