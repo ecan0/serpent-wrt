@@ -88,32 +88,23 @@ function path(ring, key, now) {
 	return d.trim();
 }
 
-/* sparkline returns a static SVG graph of key in ring. It is not animated. */
+/*
+	sparkline returns a static SVG graph of key in ring. The style sheet sets
+	its size, and the line keeps its width when the graph stretches.
+*/
 function sparkline(ring, key, now, label) {
 	const svg = document.createElementNS(SVG_NS, 'svg');
-	svg.setAttribute('width', String(GRAPH_W));
-	svg.setAttribute('height', String(GRAPH_H));
 	svg.setAttribute('viewBox', `0 0 ${GRAPH_W} ${GRAPH_H}`);
+	svg.setAttribute('preserveAspectRatio', 'none');
 	svg.setAttribute('role', 'img');
 	svg.setAttribute('aria-label', label);
-
-	const title = document.createElementNS(SVG_NS, 'title');
-	title.textContent = label;
-	svg.appendChild(title);
-
-	// A faint base line shows the extent of the window before data arrives.
-	const axis = document.createElementNS(SVG_NS, 'path');
-	axis.setAttribute('d', `M0 ${GRAPH_H - 0.5} H${GRAPH_W}`);
-	axis.setAttribute('stroke', 'currentColor');
-	axis.setAttribute('stroke-opacity', '0.25');
-	axis.setAttribute('stroke-width', '1');
-	svg.appendChild(axis);
 
 	const line = document.createElementNS(SVG_NS, 'path');
 	line.setAttribute('d', path(ring, key, now));
 	line.setAttribute('fill', 'none');
 	line.setAttribute('stroke', 'currentColor');
-	line.setAttribute('stroke-width', '1');
+	line.setAttribute('stroke-width', '1.5');
+	line.setAttribute('vector-effect', 'non-scaling-stroke');
 	svg.appendChild(line);
 
 	return svg;
