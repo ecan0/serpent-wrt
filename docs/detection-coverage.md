@@ -3,8 +3,8 @@
 Status: 2026-12-08. Data from serpent `v0.4.0` with the default settings.
 
 This document tells you which attack techniques serpent detects, with which rule,
-and which techniques it does not detect. serpent is a detect-only sensor. It sees
-packets on the router before the firewall. It does not read payloads.
+and which techniques it does not detect. serpent is a detect-only sensor. It reads
+packet headers only, before the firewall.
 
 ## Method
 
