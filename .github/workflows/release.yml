@@ -7,27 +7,21 @@ on:
 permissions:
   contents: read
 
+# Each release copies the live feed, adds its packages, and replaces the site.
+# Two releases at the same time would remove each other's packages. GitHub
+# keeps one waiting run for a group and cancels an older one, so push the next
+# tag when the last release is done.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 env:
   GO_VERSION: '1.26.x'
 
 jobs:
   checks:
     name: Release checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-      - name: T0 unit tests
-        run: make test
-      - name: Static binaries within the size budget
-        run: make size
-      - name: Tier 2 cross-build (armv7, mipsle, i386)
-        run: make cross
+    uses: ./.github/workflows/ci.yml
 
   build:
     name: Static binaries
@@ -42,6 +36,9 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          # Release binaries must not use a cache that another workflow wrote.
+          cache: false
       - name: Static binaries (amd64, arm64)
         run: make build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -116,6 +113,12 @@ jobs:
           echo "SERPENT_APK_SIGNING_KEY_FILE=$key" >> "$GITHUB_ENV"
       - name: Sign the packages and the indexes (podman)
         run: make repo CHANNEL="$CHANNEL"
+      # The Pages cache can give a list that is 10 minutes old.
+      - name: The new feed keeps every released package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/check-feed.sh out/pages
       - name: Remove the signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/serpent-apk-signing.pem"
@@ -138,6 +141,8 @@ jobs:
     environment: serpent-release
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -166,6 +171,10 @@ jobs:
           sha256sum -- * > SHA256SUMS
           sha256sum -c SHA256SUMS
           ls -l
+      - name: Attest where and how the files were built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: release/SHA256SUMS
       - name: Create the release, or upload to the existing one
         env:
           GH_TOKEN: ${{ github.token }}
@@ -193,6 +202,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     permissions:
+      contents: read
       pages: write
       id-token: write
     steps:
@@ -206,3 +216,12 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The live feed has every released package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: scripts/check-feed.sh "$PAGE_URL"
