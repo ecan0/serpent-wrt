@@ -134,13 +134,13 @@ function healthSection(st) {
 	const health = assess(st);
 	const children = [
 		E('p', {}, [ common.label(health.kind, health.label), ' ', common.label('', _('Detect only')) ]),
-		E('p', {}, _('Blocking is not available in this version. serpent only reports detections.'))
+		E('p', {}, _('serpent reports detections. Blocking comes in a later release.'))
 	];
 	if (st.version)
-		children.push(E('p', {}, `${_('Version')} ${st.version}, ${_('started')} ${common.formatTime(st.started)}`));
+		children.push(E('p', {}, [ `${_('Version')} ${st.version}, ${_('started')} ${common.formatTime(st.started)}` ]));
 	health.items.forEach((item) => children.push(E('div', { class: 'alert-message ' + item.type }, [
-		E('p', {}, item.reason),
-		E('p', {}, `${_('Action:')} ${item.action}`)
+		E('p', {}, [ item.reason ]),
+		E('p', {}, [ `${_('Action:')} ${item.action}` ])
 	])));
 	return E('div', { class: 'cbi-section' }, [ E('h3', {}, _('Health')), ...children ]);
 }
@@ -176,7 +176,7 @@ function noticesSection(st, loaded) {
 	if (st.cgnat)
 		out.push(E('div', { class: 'alert-message notice' }, [
 			E('p', {}, _('Internet scans cannot reach this router. Detections show LAN and VPN activity only.')),
-			...(st.notices || []).map((n) => E('p', {}, n))
+			...(st.notices || []).map((n) => E('p', {}, [ n ]))
 		]));
 	if (!loaded)
 		out.push(E('div', { class: 'alert-message notice' }, [
@@ -300,7 +300,7 @@ function selftestSection() {
 
 	return E('div', { class: 'cbi-section' }, [
 		E('h3', {}, _('Selftest')),
-		E('p', {}, _('Runs crafted packets through the kernel program. It does not attach to a device or send traffic.')),
+		E('p', {}, _('Runs crafted packets through the kernel program. No device is attached and no traffic is sent.')),
 		E('div', {}, button),
 		result
 	]);

@@ -201,38 +201,65 @@ func runDaemon(args []string, _, stderr io.Writer) int {
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
 
+	return supervise(cfg, log, func(c config.Config) (outcome, error) {
+		return runOnce(ctx, c, *path, hup, level, log)
+	})
+}
+
+// outcome is how one daemon instance ended.
+type outcome struct {
+	code    int
+	restart bool          // a reload changed settings that need a new instance
+	last    config.Config // with restart: the configuration that the instance used
+	next    config.Config // with restart: the new configuration
+}
+
+// supervise runs daemon instances until one ends without a restart. When an
+// instance cannot start with a new configuration, supervise goes back to the
+// last one that did, so a bad setting does not stop detection. run returns an
+// error only when the instance did not start.
+func supervise(cfg config.Config, log *slog.Logger, run func(config.Config) (outcome, error)) int {
+	var good *config.Config
 	for {
-		next, code, restart := runOnce(ctx, cfg, *path, hup, level, log)
-		if !restart {
-			return code
+		out, err := run(cfg)
+		if err != nil {
+			if good == nil {
+				log.Error("start", "err", err)
+				return 1
+			}
+			log.Error("reload: the new configuration does not start; using the last good one", "err", err)
+			cfg, good = *good, nil
+			continue
 		}
-		cfg = next
-		if !cfg.Enabled {
+		if !out.restart {
+			return out.code
+		}
+		if !out.next.Enabled {
 			log.Info("disabled in the configuration")
 			return 0
 		}
+		cfg, good = out.next, &out.last
 		log.Info("restarting to apply the new configuration")
 	}
 }
 
-// runOnce runs one daemon instance. It returns restart=true with the new
-// configuration when a reload changed settings that need a new instance.
+// runOnce runs one daemon instance.
 func runOnce(ctx context.Context, cfg config.Config, path string, hup <-chan os.Signal,
-	level *slog.LevelVar, log *slog.Logger) (next config.Config, code int, restart bool) {
+	level *slog.LevelVar, log *slog.Logger) (outcome, error) {
+	level.Set(cfg.LogLevel)
 	d, err := daemon.New(cfg, daemon.Options{
 		Version: version, FirewallPath: firewallPath, KeyPath: keyPath, Log: log, Level: level,
 	})
 	if err != nil {
-		log.Error("start", "err", err)
-		return cfg, 1, false
+		return outcome{}, err
 	}
 	defer d.Close()
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	restartCh := make(chan config.Config, 1)
-	go watchReload(runCtx, path, hup, d, log, func(c config.Config) {
-		restartCh <- c
+	restartCh := make(chan outcome, 1)
+	go watchReload(runCtx, path, hup, d, cfg, log, func(last, next config.Config) {
+		restartCh <- outcome{restart: true, last: last, next: next}
 		cancel()
 	})
 	go logSummary(runCtx, d, log)
@@ -240,22 +267,23 @@ func runOnce(ctx context.Context, cfg config.Config, path string, hup <-chan os.
 	log.Info("started", "version", version, "mode", cfg.Mode)
 	runErr := d.Run(runCtx)
 	select {
-	case c := <-restartCh:
-		return c, 0, true
+	case out := <-restartCh:
+		return out, nil
 	default:
 	}
 	if runErr != nil {
 		log.Error("stopped with an error", "err", runErr)
-		return cfg, 1, false
+		return outcome{code: 1}, nil
 	}
 	log.Info("stopped")
-	return cfg, 0, false
+	return outcome{}, nil
 }
 
 // watchReload applies a new configuration on SIGHUP (procd reload). Devices
-// and the log level change in place. Other changes call restart once.
+// and the log level change in place. Other changes call restart once, with
+// the configuration in use and the new one.
 func watchReload(ctx context.Context, path string, hup <-chan os.Signal, d *daemon.Daemon,
-	log *slog.Logger, restart func(config.Config)) {
+	cur config.Config, log *slog.Logger, restart func(last, next config.Config)) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -268,9 +296,10 @@ func watchReload(ctx context.Context, path string, hup <-chan os.Signal, d *daem
 			continue
 		}
 		if !d.Apply(next) {
-			restart(next)
+			restart(cur, next)
 			return
 		}
+		cur = next
 		log.Info("reloaded")
 	}
 }
