@@ -1,0 +1,84 @@
+/* Status page of serpent. Colors come from the theme, with fallbacks for themes without variables. */
+.srp {
+	--srp-line: var(--border-color-medium, rgba(128, 128, 128, .35));
+	/* The text color in the mix gives each mark a contrast of 3:1 or more on light and dark themes. */
+	--srp-ok: color-mix(in srgb, var(--success-color-high, var(--success-color, #2e9e5b)) 65%, currentColor);
+	--srp-warn: color-mix(in srgb, var(--warn-color-high, var(--warning-color, #c98a00)) 60%, currentColor);
+	--srp-fail: color-mix(in srgb, var(--error-color-high, var(--danger-color, #c62828)) 85%, currentColor);
+	--srp-scan: color-mix(in srgb, var(--primary-color-high, var(--main-bright-color, #0a6ebd)) 75%, currentColor);
+	--srp-list-src: color-mix(in srgb, #8e5bd8 85%, currentColor);
+	--srp-mono: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+	display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin: 16px 0 24px; font-variant-numeric: tabular-nums;
+}
+.srp summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.srp h3 { margin: 0 0 10px; font-size: 16px; line-height: 1.3; border: 0; padding: 0; }
+.srp p { margin: 0; }
+.srp-dim { opacity: .72; }
+.srp-slot { min-width: 0; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.srp-slot:empty { display: none; }
+.srp-mono { font-family: var(--srp-mono); font-size: .94em; overflow-wrap: anywhere; }
+.srp-card { border: 1px solid var(--srp-line); border-radius: 6px; padding: 16px; min-width: 0; }
+.srp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c, currentColor); flex: none; }
+
+.srp-health { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.srp-health strong { font-size: 20px; line-height: 1.3; font-weight: 600; }
+.srp-health .srp-dot { width: 11px; height: 11px; align-self: center; }
+.srp-health .srp-dim { flex-basis: 100%; padding-left: 23px; }
+.srp-note { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+	border: 1px solid var(--srp-line); border-left: 4px solid var(--c); border-radius: 6px; padding: 12px 16px; }
+/* Material draws buttons with no border, so a link button looks like text. */
+.srp-note .btn { border: 1px solid currentColor; }
+.srp-note > div { flex: 1 1 320px; min-width: 0; }
+
+.srp-edge { display: grid; grid-template-columns: 190px minmax(0, 1fr); column-gap: 16px; }
+.srp-lane { display: contents; }
+.srp-lane > :first-child { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.srp-lane > :first-child b { margin-left: auto; font-weight: 600; }
+.srp-track { position: relative; min-height: 30px; }
+.srp-track::before { content: ''; position: absolute; inset: 50% 0 auto; border-top: 1px dashed var(--srp-line); }
+.srp-mark { position: absolute; top: 5px; bottom: 5px; min-width: 3px; margin-left: -1px; border-radius: 1px; background: var(--c); box-shadow: 0 0 0 1px var(--background-color-high, transparent); }
+.srp-side { grid-column: 1 / -1; font-size: 12px; }
+.srp-router { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; font-size: 12px; font-weight: 600; }
+.srp-router::after { content: ''; flex: 1; border-top: 1px solid currentColor; }
+.srp-axis { grid-column: 2; position: relative; height: 20px; margin-top: 4px; font-size: 12px; }
+.srp-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.srp-axis span:first-child { transform: none; }
+.srp-axis span:last-child { transform: translateX(-100%); }
+
+.srp .srp-events { width: 100%; border: 0; border-collapse: collapse; }
+.srp .srp-events th { text-align: left; font-weight: 600; font-size: 12px; border: 0; padding: 0 12px 8px 0; }
+.srp-events td { border-top: 1px solid var(--srp-line); padding: 9px 12px 9px 0; vertical-align: baseline; }
+.srp-events td:first-child, .srp-events .srp-rule { white-space: nowrap; }
+.srp-rule .srp-dot { margin-right: 8px; }
+
+.srp-notify { display: flex; align-items: center; gap: 8px; }
+.srp-notify input, .srp-notify label { margin: 0; width: auto; }
+
+.srp-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
+.srp-rate { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 16px; align-items: end; }
+.srp-rate + .srp-rate { margin-top: 14px; }
+.srp-rate b { display: block; font-size: 22px; line-height: 1.2; font-weight: 600; }
+.srp-rate svg { display: block; width: 100%; height: 48px; color: var(--srp-scan); border-bottom: 1px solid var(--srp-line); }
+.srp-split[hidden] { display: none; }
+.srp-list { list-style: none; margin: 0; padding: 0; }
+.srp-list li { color: var(--text-color-high, inherit); font-size: 13px; display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--srp-line); }
+.srp-list li:first-child { border-top: 0; }
+
+.srp-diag > summary { cursor: pointer; font-weight: 600; }
+.srp-diag[open] > summary { margin-bottom: 14px; }
+.srp-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 4px 32px; margin: 0 0 18px; }
+.srp-facts div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--srp-line); padding: 5px 0; }
+.srp-facts dt, .srp-facts dd { margin: 0; font-weight: normal; }
+
+@media (max-width: 720px) {
+	.srp-split, .srp-edge { grid-template-columns: minmax(0, 1fr); }
+	.srp-axis { grid-column: 1; }
+	.srp-lane > :first-child { min-height: 22px; }
+	.srp-lane > :first-child b { margin-left: 0; }
+	.srp-events thead { display: none; }
+	.srp-events tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; border-top: 1px solid var(--srp-line); padding: 10px 0; }
+	.srp-events td { border: 0; padding: 0; }
+	.srp-events td:first-child { order: 2; }
+	.srp-events .srp-rule { order: 1; }
+	.srp-events td:nth-child(n + 3) { order: 3; grid-column: 1 / -1; }
+}
