@@ -36,8 +36,8 @@ Tests of v0.6.0 found these limits in the conntrack-based sensor:
 | `v0.4.0` | Released Dec 5, 2026 | One alert, then one summary for each window, for a continuous scan; syslog format and framing options; ucode rpcd plugin that reads status in process; LuCI translation template |
 | `v0.5.0` | Released Dec 7, 2026 | Detection coverage: results against a suite of attack techniques and benign traffic, detector fixes from those results, a list of attacks serpent does not detect, and a detection coverage document |
 | `v0.6.0` | Released Dec 19, 2026 | Install guide, supported hardware list, issue templates, privacy statement, 24 h soak test on a hardware router, parse-error counters by check, memory limits for the daemon |
-| `v0.7.0` | Dec 23, 2026 | Live Status page in LuCI: rates every 2 seconds, graphs of the last 5 minutes, process memory, and new detections without a page reload |
-| `v0.8.0` | Dec 27, 2026 | Slow scan and subnet scan checks in `ext_scan` |
+| `v0.7.0` | Released Dec 21, 2026 | Live Status page in LuCI: rates every 2 seconds, graphs of the last 5 minutes, process memory, and new detections without a page reload |
+| `v0.8.0` | Released Dec 21, 2026 | Slow scan and subnet scan checks in `ext_scan` |
 | `v0.9.0` | Dec 31, 2026 | Tool hint on scan alerts. New Status page in LuCI: a graph of the detections of each hour by type, filters for the graph and the list, and browser notifications for new alerts. Last feature release before `v1.0.0` |
 | `v1.0.0-rc.N` | Jan 1 to 6, 2027 | Release candidates. Release blockers only. Bugs found in earlier releases are fixed before the first candidate. |
 | `v1.0.0` | Jan 7, 2027 | First stable release |
@@ -50,7 +50,7 @@ After `v1.0.0`, serpent is offered to the `openwrt/packages` feed.
 
 These topics are research. Each one ends with a short note and a decision:
 add it to a later release, or drop it. None of them blocks `v1.0.0`. Work from
-the slow and distributed scan topic is planned for `v0.8.0`. Work from the
+the slow and distributed scan topic is in `v0.8.0`. Work from the
 passive fingerprint topic is planned for `v0.9.0`, if the research shows a
 reliable result.
 
