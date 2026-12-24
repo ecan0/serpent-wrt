@@ -3,6 +3,7 @@
 'require poll';
 'require dom';
 'require serpent.common as common';
+'require serpent.explorer as explorer';
 'require serpent.live as live';
 'require serpent.notify as notify';
 
@@ -10,7 +11,6 @@ const POLL_SECONDS = 2;
 // Poll interval in a hidden tab, when notifications are on.
 const HIDDEN_POLL_MS = 10000;
 const LOG_LINES = 500;
-const RECENT = 8;
 const DAY_MS = 86400000;
 
 document.head.appendChild(E('link', {
@@ -18,18 +18,7 @@ document.head.appendChild(E('link', {
 	href: L.resource('serpent/serpent.css') + (L.env.resource_version ? `?v=${L.env.resource_version}` : '')
 }));
 
-// Children always go in an array: LuCI writes a bare string child as HTML.
-const el = (tag, attrs, ...kids) => E(tag, attrs, kids.flat());
-const dot = (color) => el('span', { class: 'srp-dot', style: `--c: ${color}`, 'aria-hidden': 'true' });
-const mono = (text) => el('span', { class: 'srp-mono' }, text);
-
-const LANES = [
-	{ id: 'ext_scan', name: _('External scans'), color: 'var(--srp-scan)' },
-	{ id: 'brute_force', name: _('Brute-force attempts'), color: 'var(--srp-warn)' },
-	{ id: 'feed_in', name: _('Listed sources'), color: 'var(--srp-list-src)' },
-	{ id: 'feed_out', name: _('Listed destinations'), color: 'var(--srp-fail)' }
-];
-const RULE_NAME = { ext_scan: _('External scan'), brute_force: _('Brute-force attempts'), feed_in: _('Listed source'), feed_out: _('Listed destination') };
+const { el, dot, mono, ago } = common;
 
 const COUNTERS = [
 	[ 'packets', _('Packets') ], [ 'ipv4', _('IPv4 packets') ], [ 'ipv6', _('IPv6 packets') ], [ 'other', _('Other packets') ],
@@ -43,31 +32,18 @@ const PIPELINE = [
 
 const wanFirst = (devices) => (devices || []).slice().sort((a, b) => (a.role === 'wan' ? 0 : 1) - (b.role === 'wan' ? 0 : 1));
 
-function laneOf(ev) {
-	const rule = ev.rule && ev.rule.name;
-	if (rule !== 'feed_match')
-		return rule;
-	return ev.network && ev.network.direction === 'outbound' ? 'feed_out' : 'feed_in';
-}
-
-function ago(ms) {
-	const m = Math.max(0, Math.round(ms / 60000));
-	if (m < 1) return _('now');
-	if (m < 60) return _('%d min ago').format(m);
-	if (m < 1440) return _('%d h ago').format(Math.round(m / 60));
-	return _('%d d ago').format(Math.round(m / 1440));
-}
-
 function uptime(started) {
 	const m = Math.max(0, Math.floor((Date.now() - Date.parse(started)) / 60000));
 	const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
 	return d ? _('%d d %d h').format(d, h) : _('%d h %d min').format(h, m % 60);
 }
 
-function note(color, title, text, href, action) {
+/* note shows one problem. action is a page address, or a function for a button on this page. */
+function note(color, title, text, action, label) {
 	return el('div', { class: 'srp-note', style: `--c: ${color}`, role: 'status' },
 		el('div', {}, el('strong', {}, title), el('p', {}, text)),
-		href ? [ el('a', { class: 'btn cbi-button', href: L.url(href) }, action) ] : []);
+		typeof action === 'function' ? [ el('button', { class: 'btn cbi-button', type: 'button', 'data-k': 'action', click: action }, label) ]
+			: action ? [ el('a', { class: 'btn cbi-button', href: L.url(action), 'data-k': action }, label) ] : []);
 }
 
 /* rising returns how much a counter went up in the last 5 minutes. Old errors do not keep a warning. */
@@ -75,23 +51,22 @@ function rising(hist, key) {
 	return hist.length ? hist[hist.length - 1][key] - hist[0][key] : 0;
 }
 
-/* contactNote names the LAN hosts that contacted a listed address. */
-function contactNote(day) {
-	const out = day.filter((e) => e.lane === 'feed_out');
-	if (!out.length)
-		return [];
-	const hosts = [ ...new Set(out.map((e) => common.endpoint(e.ev.source))) ];
-	return [ note('var(--srp-fail)', _('%s contacted an address on a threat list').format(hosts.join(', ')),
-		_('Detections in the timeline below: %d. Check this device for malware.').format(out.length),
-		'admin/services/serpent/detections', _('Show detections')) ];
+/* contactNote names the LAN hosts of contacts, the detections of traffic to a listed address. */
+function contactNote(contacts, show) {
+	const hosts = [ ...new Set(contacts.map((e) => common.endpoint(e.ev.source))) ];
+	return note('var(--srp-fail)', _('%s contacted an address on a threat list').format(hosts.join(', ')),
+		_('Detections in the last 24 hours: %d. Check for malware on each device named here.').format(contacts.length),
+		show, _('Show these detections'));
 }
 
-function healthSection(st, hist, day) {
+function healthSection(st, hist, day, showContacts) {
 	const devices = wanFirst(st.devices);
 	const up = devices.filter((d) => d.attached);
+	const contacts = day.filter((e) => e.rule === 'feed_out');
 	const notes = [];
 	let color = 'var(--srp-ok)';
 	let title = _('Watching %s').format(up.map((d) => d.name).join(', '));
+	let about = '';
 
 	if (st.running === false) {
 		color = 'var(--srp-fail)';
@@ -103,6 +78,12 @@ function healthSection(st, hist, day) {
 		title = _('Not watching the internet side');
 		notes.push(note(color, _('No WAN device is attached'), st.idle_reason || devices.map((d) => `${d.name}: ${d.error || ''}`).join('; '),
 			'admin/services/serpent/settings', _('Open Settings')));
+	}
+	else if (contacts.length) {
+		// The sensor works, but the page must not look as if all is well.
+		color = 'var(--srp-fail)';
+		about = `${title}. `;
+		title = _('Check your devices');
 	}
 	if (st.cgnat)
 		notes.push(note('var(--srp-warn)', _('Internet scans cannot reach this router'),
@@ -131,78 +112,16 @@ function healthSection(st, hist, day) {
 
 	return [
 		el('div', { class: 'srp-health' }, dot(color), el('strong', {}, title),
-			st.version ? [ el('span', { class: 'srp-dim' }, _('Detect only. Version %s, up %s.').format(st.version, uptime(st.started))) ] : []),
-		...contactNote(day),
+			st.version ? [ el('span', { class: 'srp-dim' }, about + _('Detect only. Version %s, up %s.').format(st.version, uptime(st.started))) ] : []),
+		...(contacts.length ? [ contactNote(contacts, showContacts) ] : []),
 		...notes
 	];
-}
-
-/*
-	edgeSection draws the detections of the last 24 hours. since is the time of
-	the oldest line that the page read, when that is later than 24 hours ago.
-*/
-function edgeSection(day, now, since) {
-	const lane = (l) => {
-		const hits = day.filter((e) => e.lane === l.id);
-		return el('div', { class: 'srp-lane' },
-			el('div', {}, dot(l.color), l.name, el('b', {}, String(hits.length))),
-			el('div', { class: 'srp-track', role: 'img', 'aria-label': `${l.name}: ${hits.length}` }, hits.map((e) => el('span', {
-				class: 'srp-mark', style: `--c: ${l.color}; left: min(${(100 - (now - e.t) / DAY_MS * 100).toFixed(2)}%, 100% - 2px)`,
-				title: `${common.formatTime(e.ev['@timestamp'])}\n${e.ev.message || ''}`
-			}))));
-	};
-	return el('div', { class: 'srp-card' },
-		el('h3', {}, _('Last 24 hours at the router')),
-		el('div', { class: 'srp-edge' },
-			el('div', { class: 'srp-side srp-dim' }, _('From the internet')),
-			LANES.slice(0, 3).map(lane),
-			el('div', { class: 'srp-router' }, _('router')),
-			el('div', { class: 'srp-side srp-dim' }, _('From your network')),
-			lane(LANES[3]),
-			el('div', { class: 'srp-axis srp-dim' }, [ _('24 h ago'), _('18 h'), _('12 h'), _('6 h'), _('now') ].map((t, i) =>
-				el('span', { style: `left: ${i * 25}%` }, t)))),
-		since ? [ el('p', { class: 'srp-dim' }, _('The page reads the newest %d log lines. They start %s.').format(LOG_LINES, ago(now - since))) ] : []);
-}
-
-/* what describes a detection from its fields, so the text does not repeat the addresses. */
-function what(ev, lane) {
-	const s = ev.serpent || {};
-	const port = ev.destination && ev.destination.port;
-	if (s.count)
-		return _('Still active. More detections: %d').format(s.count);
-	if (lane === 'ext_scan') {
-		const text = s.source_prefix ? _('%d ports probed by %d sources').format(s.observations, s.sources) : _('%d ports probed').format(s.observations);
-		return s.tool_hint ? _('%s, looks like %s').format(text, s.tool_hint) : text;
-	}
-	if (lane === 'brute_force')
-		return s.targets > 1 ? _('port %d tried on %d hosts').format(port, s.targets) : _('%d attempts on port %d').format(s.observations, port);
-	return ev.threat && ev.threat.indicator ? _('On the list %s').format(ev.threat.indicator.provider) : (ev.message || '-');
-}
-
-function recentSection(all, now) {
-	const rows = all.slice(0, RECENT).map((e) => {
-		const l = LANES.find((x) => x.id === e.lane) || LANES[0];
-		const to = common.endpoint(e.ev.destination);
-		return el('tr', {},
-			el('td', { title: common.formatTime(e.ev['@timestamp']) }, ago(now - e.t)),
-			el('td', { class: 'srp-rule' }, dot(l.color), RULE_NAME[e.lane] || common.ruleName(e.ev)),
-			el('td', {}, mono(common.endpoint(e.ev.source)), to === '-' ? [] : [ ' \u2192 ', mono(to) ]),
-			el('td', { title: e.ev.message || '' }, what(e.ev, e.lane)));
-	});
-	return el('div', { class: 'srp-card' },
-		el('h3', {}, _('Recent detections')),
-		rows.length
-			? el('table', { class: 'srp-events' }, el('thead', {}, el('tr', {}, [ _('When'), _('Rule'), _('Source and destination'), _('What happened') ].map((h) => el('th', {}, h)))), el('tbody', {}, rows))
-			: el('p', {}, _('Nothing detected yet. Run the selftest in Diagnostics to prove that detection works.')),
-		el('p', { style: 'margin-top: 12px' }, el('a', { href: L.url('admin/services/serpent/detections') }, _('All detections'))));
 }
 
 function trafficSection(ring, now) {
 	return el('div', { class: 'srp-card' }, el('h3', {}, _('Traffic, last 5 minutes')),
 		ring.length && now - ring[0].t < live.WINDOW_MS - 5000 ? [ el('p', { class: 'srp-dim', style: 'margin-bottom: 10px' }, _('The graphs fill while this page is open.')) ] : [],
-		[ [ 'packets', _('packets/s') ], [ 'events', _('events/s') ] ].map(([ k, l ]) => el('div', { class: 'srp-rate' },
-			el('div', {}, el('b', {}, live.formatRate(live.last(ring, k))), el('span', { class: 'srp-dim' }, l)),
-			live.sparkline(ring, k, now, l))));
+		live.RATES.map((r) => live.rateGraph(ring, now, r)));
 }
 
 function inputsSection(st) {
@@ -214,7 +133,7 @@ function inputsSection(st) {
 			f.waiting_for_clock ? _('waits for the clock') : f.from_cache ? _('%d entries, from cache').format(f.entries)
 				: f.last_success ? _('%d entries, %s').format(f.entries, ago(Date.now() - Date.parse(f.last_success)))
 					: f.last_error ? _('failed') : _('loading'))),
-		(st.feeds || []).length ? [] : [ el('li', {}, dot('var(--srp-line)'), _('No feed is on'), el('a', { href: L.url('admin/services/serpent/settings') }, _('Choose feeds'))) ]));
+		(st.feeds || []).length ? [] : [ el('li', {}, dot('var(--srp-line)'), _('No feed is on'), el('a', { href: L.url('admin/services/serpent/settings'), 'data-k': 'feeds' }, _('Choose feeds'))) ]));
 }
 
 function facts(rows) {
@@ -258,21 +177,12 @@ function newAlerts(reply, seen) {
 		(!reply.reset || Date.parse(ev['@timestamp']) > seen));
 }
 
-/*
-	update redraws node only when key changed. When the focus is on a link in
-	node, the same link gets the focus again after the redraw.
-*/
+/* update redraws node only when key changed. */
 function update(node, key, build) {
 	if (node.dataset.key === key)
 		return;
-	const focus = node.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
-	dom.content(node, build());
+	common.fill(node, build());
 	node.dataset.key = key;
-	if (focus) {
-		const link = [ ...node.querySelectorAll('a') ].find((a) => a.getAttribute('href') === focus);
-		if (link)
-			link.focus({ preventScroll: true });
-	}
 }
 
 return view.extend({
@@ -287,8 +197,9 @@ return view.extend({
 	render: function (data) {
 		const ring = [], hist = [], slot = {};
 		let base = null, events = [], cursor = '', busy = false, loaded = false, hiddenTimer = null;
-		const notifications = notify.control();
-		[ 'error', 'health', 'edge', 'recent', 'traffic', 'inputs', 'diag' ].forEach((n) => { slot[n] = E('div', { class: 'srp-slot' }); });
+		const notifications = notify.control(), detections = explorer.create();
+		let drawn = '';
+		[ 'error', 'health', 'traffic', 'inputs', 'diag' ].forEach((n) => { slot[n] = E('div', { class: 'srp-slot' }); });
 		const split = el('div', { class: 'srp-split' }, slot.traffic, slot.inputs);
 
 		const apply = (st, reply) => {
@@ -311,15 +222,18 @@ return view.extend({
 				lost: (st.sinks || []).reduce((n, s) => n + (s.dropped || 0), 0)
 			}, now);
 
-			const all = common.alerts(events).map((ev) => ({ ev, t: Date.parse(ev['@timestamp']), lane: laneOf(ev) }))
+			const all = common.alerts(events).map((ev) => ({ ev, t: Date.parse(ev['@timestamp']), rule: common.ruleId(ev) }))
 				.sort((a, b) => b.t - a.t);
 			const day = all.filter((e) => wall - e.t < DAY_MS);
 			const oldest = events.length >= LOG_LINES ? Date.parse(events[0]['@timestamp']) : 0;
 			const since = wall - oldest < DAY_MS ? oldest : 0;
 			update(slot.health, JSON.stringify([ cursor, m, rising(hist, 'drops'), rising(hist, 'parse'), rising(hist, 'lost'), st.running, st.error, st.version, st.started,
-				st.cgnat, st.notices, st.devices, st.feeds, st.sinks, st.idle_reason ]), () => healthSection(st, hist, day));
-			update(slot.edge, JSON.stringify([ cursor, m ]), () => [ edgeSection(day, wall, since) ]);
-			update(slot.recent, JSON.stringify([ cursor, m ]), () => [ recentSection(all, wall) ]);
+				st.cgnat, st.notices, st.devices, st.feeds, st.sinks, st.idle_reason ]), () => healthSection(st, hist, day, detections.showContacts));
+			// A stopped daemon does not tell which feeds are on.
+			const feedsOff = st.running !== false && !(st.feeds || []).length, key = JSON.stringify([ cursor, m, feedsOff ]);
+			if (drawn !== key)
+				detections.draw({ all, day, now: wall, since, lines: LOG_LINES, feedsOff });
+			drawn = key;
 
 			// A stopped daemon has no rates, devices, or counters to show.
 			split.hidden = st.running === false;
@@ -369,8 +283,9 @@ return view.extend({
 			}
 		});
 
-		return el('div', { class: 'srp' }, slot.error, slot.health, slot.edge, slot.recent, notifications.node,
-			split,
+		// On a phone the list comes before the traffic, in this order.
+		return el('div', { class: 'srp' }, slot.error, slot.health, detections.bar, detections.form,
+			el('div', { class: 'srp-top' }, detections.chart, detections.list, split), notifications.node,
 			el('details', { class: 'srp-card srp-diag' }, el('summary', {}, _('Diagnostics')), slot.diag, selftestSection()));
 	}
 });

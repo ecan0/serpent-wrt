@@ -52,10 +52,13 @@ const callSelftest = rpc.declare({
 	expect: { '': {} }
 });
 
+// A feed match has two names: traffic from a listed address is background noise,
+// but a device of the user that contacts one needs a check.
 const RULES = {
 	ext_scan: _('External scan'),
 	brute_force: _('Brute-force attempts'),
-	feed_match: _('Feed match')
+	feed_in: _('Threat-list source'),
+	feed_out: _('Threat-list contact')
 };
 
 // Themes name the red label differently, and in LuCI 25.12 Bootstrap and
@@ -119,8 +122,52 @@ function endpoint(ep) {
 	return ep ? (ep.ip || ep.address || '-') : '-';
 }
 
+/* ruleId returns the rule of ev. A feed match gives feed_in or feed_out. */
+function ruleId(ev) {
+	const rule = ev.rule && ev.rule.name;
+	if (rule !== 'feed_match')
+		return rule;
+	return ev.network && ev.network.direction === 'outbound' ? 'feed_out' : 'feed_in';
+}
+
 function ruleName(ev) {
-	return ev.rule ? (RULES[ev.rule.name] || ev.rule.name) : '-';
+	const id = ruleId(ev);
+	return RULES[id] || id || '-';
+}
+
+/* ago tells how long ago something happened, from a time in milliseconds. */
+function ago(ms) {
+	const m = Math.max(0, Math.round(ms / 60000));
+	if (m < 1) return _('now');
+	if (m < 60) return _('%d min ago').format(m);
+	if (m < 1440) return _('%d h ago').format(Math.round(m / 60));
+	return _('%d d ago').format(Math.round(m / 1440));
+}
+
+const NUMBER = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+/* count writes a number in the format of the browser language. */
+const count = (n) => NUMBER.format(n);
+
+// Children always go in an array: LuCI writes a bare string child as HTML.
+const el = (tag, attrs, ...children) => E(tag, attrs, children.flat());
+const dot = (color) => el('span', { class: 'srp-dot', style: `--c: ${color}`, 'aria-hidden': 'true' });
+const mono = (text) => el('span', { class: 'srp-mono' }, text);
+
+/*
+	fill replaces the children of node. When the focus is on a control in node,
+	the control with the same data-k gets it again after the change. data-row
+	tells two controls with the same data-k apart.
+*/
+function fill(node, ...children) {
+	const { k, row } = node.contains(document.activeElement) ? document.activeElement.dataset : {};
+	node.replaceChildren(...children.flat());
+	if (!k)
+		return;
+	const same = [ ...node.querySelectorAll('[data-k]') ].filter((x) => x.dataset.k === k);
+	const next = same.find((x) => x.dataset.row === row) || same[0];
+	if (next)
+		next.focus({ preventScroll: true });
 }
 
 /* alerts returns the alert and summary events, newest first. */
@@ -141,6 +188,13 @@ return baseclass.extend({
 	errorBox,
 	errorText,
 	endpoint,
+	ruleId,
 	ruleName,
+	ago,
+	count,
+	el,
+	dot,
+	mono,
+	fill,
 	alerts
 });

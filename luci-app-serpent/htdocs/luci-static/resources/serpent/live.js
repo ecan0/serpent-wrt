@@ -1,5 +1,7 @@
 'use strict';
 'require baseclass';
+'require serpent.common as common';
+'require serpent.graph as graph';
 
 /*
 	Helpers for the live part of the Status page. The page keeps a ring of
@@ -7,19 +9,19 @@
 	nothing. Times are performance.now() values in milliseconds.
 */
 
+const { el } = common;
+
 const WINDOW_MS = 300000;
 // A poll later than this after the previous one gives a gap, not a rate.
 const MAX_GAP_MS = 6000;
 
-const RATES = [
-	[ 'packets', _('Packets/s') ],
-	[ 'events', _('Events/s') ],
-	[ 'parse_errors', _('Parse errors/s') ]
-];
+// Each step of a graph is the mean of this time, so the line stays easy to read.
+const STEP_MS = 5000;
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const GRAPH_W = 150;
-const GRAPH_H = 32;
+const RATES = [
+	[ 'packets', _('packets/s') ],
+	[ 'events', _('events/s') ]
+];
 
 function gap(now) {
 	const p = { t: now };
@@ -64,56 +66,40 @@ function last(ring, key) {
 	return ring.length ? ring[ring.length - 1][key] : null;
 }
 
-/*
-	path returns the SVG path data for key. Each null value ends a line, and
-	the next value starts a new one. The highest value in the window is the
-	top of the graph.
-*/
-function path(ring, key, now) {
-	const max = Math.max(1, ...ring.map((p) => p[key] == null ? 0 : p[key]));
-	const start = now - WINDOW_MS;
-	let d = '';
-	let pen = false;
+/* steps returns the mean of key in each step of the window. A step with no rate is null. */
+function steps(ring, key, now) {
+	const n = WINDOW_MS / STEP_MS, end = Math.ceil(now / STEP_MS) * STEP_MS;
+	const out = Array.from({ length: n }, () => ({ sum: 0, n: 0 }));
 	ring.forEach((p) => {
-		const v = p[key];
-		if (v == null) {
-			pen = false;
-			return;
+		const step = out[n - 1 - Math.floor((end - p.t) / STEP_MS)];
+		if (step && p[key] != null) {
+			step.sum += p[key];
+			step.n++;
 		}
-		const x = ((p.t - start) / WINDOW_MS * GRAPH_W).toFixed(1);
-		const y = (GRAPH_H - 1 - v / max * (GRAPH_H - 2)).toFixed(1);
-		d += `${pen ? 'L' : 'M'}${x} ${y} `;
-		pen = true;
 	});
-	return d.trim();
+	return out.map((s) => s.n ? s.sum / s.n : null);
 }
 
 /*
-	sparkline returns a static SVG graph of key in ring. The style sheet sets
-	its size, and the line keeps its width when the graph stretches.
+	rateGraph shows one rate: the value now, and a graph of the window with its
+	scale. The value now is the newest step, so it is never above the scale.
 */
-function sparkline(ring, key, now, label) {
-	const svg = document.createElementNS(SVG_NS, 'svg');
-	svg.setAttribute('viewBox', `0 0 ${GRAPH_W} ${GRAPH_H}`);
-	svg.setAttribute('preserveAspectRatio', 'none');
-	svg.setAttribute('role', 'img');
-	svg.setAttribute('aria-label', label);
-
-	const line = document.createElementNS(SVG_NS, 'path');
-	line.setAttribute('d', path(ring, key, now));
-	line.setAttribute('fill', 'none');
-	line.setAttribute('stroke', 'currentColor');
-	line.setAttribute('stroke-width', '1.5');
-	line.setAttribute('vector-effect', 'non-scaling-stroke');
-	svg.appendChild(line);
-
-	return svg;
+function rateGraph(ring, now, [ key, unit ]) {
+	const values = steps(ring, key, now), max = Math.max(0, ...values);
+	const all = graph.ticks(max), scale = [ 0, all[all.length - 1] ];
+	const rate = formatRate(last(ring, key) == null ? null : values[values.length - 1]);
+	const label = _('%s, last 5 minutes. Now %s. Highest %s.').format(unit, rate, formatRate(max));
+	return el('div', { class: 'srp-rate' },
+		el('div', { class: 'srp-now' }, el('b', {}, rate), el('span', { class: 'srp-dim' }, unit)),
+		el('div', { class: 'srp-graph' }, graph.yAxis(scale),
+			el('div', { class: 'srp-plot', role: 'img', 'aria-label': label }, graph.grid(scale), graph.area(values, scale[1])),
+			el('div', { class: 'srp-x srp-dim', 'aria-hidden': 'true' }, el('span', { style: 'left: 0' }, common.ago(WINDOW_MS)), el('span', { style: 'left: 100%' }, _('now')))));
 }
 
 function formatRate(v) {
 	if (v == null)
 		return '-';
-	return v < 10 ? v.toFixed(1) : String(Math.round(v));
+	return v < 10 ? v.toFixed(1) : common.count(Math.round(v));
 }
 
 function formatBytes(n) {
@@ -132,8 +118,7 @@ return baseclass.extend({
 	sample,
 	push,
 	last,
-	path,
-	sparkline,
-	formatRate,
+	steps,
+	rateGraph,
 	formatBytes
 });
